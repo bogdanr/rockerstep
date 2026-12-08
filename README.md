@@ -1,138 +1,185 @@
-# rockerstep — GoTo / push-to firmware for an alt-az Dobsonian on one FYSETC E4 board
+<div align="center">
 
-Open firmware (GPL-3.0) for a home-built GoTo Dobsonian: absolute magnetic encoders on both axes,
-stepper drives, mirror fan, dew heater, battery gauge and an 8×8 LED "radar", all on a single
-FYSETC E4 board (ESP32 + 4× TMC2209). You control it from the phone's browser; SkySafari, Stellarium,
-KStars/INDI, NINA, SharpCap and other ASCOM apps connect too.
+<img src="docs/img/logo.svg" alt="" width="112">
 
-- **No app to install.** The telescope makes its own WiFi hotspot; open the page and the setup
-  wizard walks you through everything.
-- **Alignment without knowing star names.** Centre any two bright stars; the phone works out which
-  they were. Same floor spot as last time: no stars at all.
-- **The encoders are the truth.** Push the tube by hand at any time: the drives let go, tracking
-  continues from the new place. A slipping drive is noticed and stopped.
-- **Sky catalogue on the telescope:** ~9,000 stars, all NGC/IC objects, Messier, Caldwell,
-  Herschel 400, planets; a "Tonight" list ranked for your sky and your aperture; your own horizon.
+# Rockerstep
 
-Status: **not yet run on the real board.** Everything is tested in simulation (unit tests, a full
-simulator of the telescope and sky, end-to-end tests over the network, ASCOM ConformU) and the real
-firmware image runs in the QEMU ESP32 emulator. The first flash should follow the bench checklist below.
+### GoTo and push-to for your Dobsonian, from your phone.
+
+Two stepper motors, two angle sensors and one small controller board turn a<br>
+Dobsonian into a telescope that finds objects and follows them across the sky.<br>
+It makes its own WiFi and you drive it from a web page. Free and open source.
+
+<a href="#try-it-without-a-telescope">Try it</a> ·
+<a href="docs/hardware.md">Hardware and wiring</a> ·
+<a href="docs/first-flash.md">First flash</a> ·
+<a href="docs/design.md">Design</a> ·
+<a href="docs/api.md">Web API</a>
+
+<br>
+
+<a href="docs/img/push-to.webp"><img src="docs/img/push-to.webp" alt="The push-to radar: a dot moves to the centre as the tube is pushed towards M33, then the screen says In the field" width="24%"></a>
+<a href="docs/img/tonight.webp"><img src="docs/img/tonight.webp" alt="Tonight's list, ranked for the current sky: Saturn, M31, the Owl Cluster" width="24%"></a>
+<a href="docs/img/chart.webp"><img src="docs/img/chart.webp" alt="The sky chart with the telescope's reticle on the Andromeda Galaxy" width="24%"></a>
+<a href="docs/img/range.webp"><img src="docs/img/range.webp" alt="The setup wizard: a drawing of the telescope with the measured safe range of the tube" width="24%"></a>
+
+<sub>The push-to radar guiding the tube to M33, tonight's list, and the sky chart, in the red night theme. Right: the setup wizard measuring how far the tube can swing.</sub>
+
+</div>
+
+> [!WARNING]
+> **Rockerstep has not run on a real telescope yet.** Everything here is tested against a full simulator of the mount and the sky, and the real ESP32 image boots and passes its network tests in the QEMU emulator. The first flash on the author's 16-inch is still ahead. If you flash it now you are an early tester: follow the [bench checklist](docs/first-flash.md#bench-checklist), and expect to find things only real hardware can show.
+
+Rockerstep is firmware for an alt-azimuth Dobsonian with a stepper drive and an absolute angle sensor on each axis, all wired to one FYSETC E4 board. There is no app to install and no hand controller: the telescope serves its own interface to any phone on its WiFi. SkySafari, Stellarium, KStars, NINA and other ASCOM apps can drive the same telescope.
+
+## Try it without a telescope
+
+The simulator is the real firmware built for Linux, attached to a simulated mount under a simulated sky. The mount has belt stretch, drives that slip and sensors with noise, so the firmware has to cope with the same faults as outdoors.
+
+```sh
+git clone https://github.com/bogdanr/rockerstep && cd rockerstep
+cmake -G Ninja -B build && ninja -C build rockerstep-sim
+build/platform/sim/rockerstep-sim --web web
+```
+
+Open <http://localhost:8080>. The setup wizard starts, as it would on a new board. Add `?sim=1` to the address for a small panel that moves the simulated telescope by hand. You need a C++20 compiler, CMake and Ninja; nothing else is downloaded.
+
+## What you need
+
+| Part | |
+|---|---|
+| Controller | FYSETC E4: an ESP32 with four TMC2209 stepper drivers, sold as a 3D-printer board. |
+| Motors | Two NEMA 17 steppers, one per axis, each through a belt or friction reduction of your own design. |
+| Angle sensors | Two MT6835 magnetic encoder boards, one on each axis. |
+| Power | 12–24 V, from a battery or a supply. |
+| Optional | Air and mirror temperature sensors, a mirror fan, a dew heater, an 8×8 LED panel that shows which way to push. |
+
+Everything added to the board is passive: plugs, a micro-SD breakout card and a few resistors. Parts, pin map and wiring are in [docs/hardware.md](docs/hardware.md). The mechanical drive is yours to build; the setup wizard measures its real gear ratio, so it does not have to match a number in a config file.
+
+## Install
+
+Take `rockerstep-0.1.0-full.bin` from the [latest release](../../releases/latest) and write it over USB:
+
+```sh
+esptool --chip esp32 -p /dev/ttyUSB0 erase-flash
+esptool --chip esp32 -p /dev/ttyUSB0 -b 460800 write-flash 0x0 rockerstep-0.1.0-full.bin
+```
+
+Then join the WiFi **Rockerstep-XXXX** with your phone (password `telescope`) and open **http://192.168.4.1**. Back up the board's old firmware first, and do the bench checklist before the board goes into the telescope: both are in [docs/first-flash.md](docs/first-flash.md). Later updates go through the web page.
+
+## An evening with it
+
+1. **Power on.** The phone joins the telescope's hotspot and the page opens. The telescope takes the time from the phone; no internet is needed.
+2. **Align on two stars.** Centre any two bright stars and tap. You don't need to know their names: the phone works out which two they were. If the telescope stands on the same spot as last time, skip this.
+3. **Pick something.** Tonight's list ranks what is worth seeing now from where you stand. Or search: "M13", "ring nebula", "saturn".
+4. **Go, or be guided.** *Go* slews there and tracks. *Guide me* shows a radar and you push the tube yourself until the dot reaches the centre.
+5. **Push the tube whenever you like.** The sensors notice, the drives let go, and tracking carries on from the new place.
+
+<p align="center">
+  <a href="docs/img/align.webp"><img src="docs/img/align.webp" alt="The alignment screen: aligned on two stars, pointing accuracy about 3.7 arcminutes" width="24%"></a>
+  <a href="docs/img/card.webp"><img src="docs/img/card.webp" alt="The object card of M31 with Go, Guide me, On the chart" width="24%"></a>
+  <a href="docs/img/pad.webp"><img src="docs/img/pad.webp" alt="The control pad: four arrows around STOP, four speeds, tracking, park" width="24%"></a>
+  <a href="docs/img/motors.webp"><img src="docs/img/motors.webp" alt="The setup wizard's motor step: the telescope drawing above a pad with STOP in the centre" width="24%"></a>
+</p>
+
+## What it does
+
+**A setup wizard that measures instead of asking.** Move the telescope by hand and a drawing of it follows on the screen; that checks both angle sensors and which way they count. Swing the tube to both ends and the wizard records the range, then keeps the motors 5 % inside it. Each motor makes a few short, guarded moves while the sensor watches: that gives its direction and the real gear ratio.
+
+**Alignment without star names.** Two bright stars, any two. The phone compares the angle between your two pointings with every pair of bright stars and planets that are up. In simulation it names the pair by itself nearly nine times out of ten; otherwise it shows the few candidates and you pick, rather than guess. Every later sync improves the model.
+
+**The sensors are in charge.** The encoders are absolute, so the telescope knows where it points from the moment it is switched on, with no homing. The steppers give smooth motion and the encoders correct it. A slipping belt or a hand on the tube shows up as motion the motor did not command, and the drive stops instead of fighting it.
+
+**Push-to with a radar.** With the drives free, the phone shows how far and which way to push, down to the eyepiece field. An optional 8×8 LED panel on the rocker box shows the same without the phone. It stays dark unless you ask for it.
+
+**The sky on board.** 8,920 stars and 13,371 deep-sky objects: all of NGC and IC, with the Messier, Caldwell and Herschel 400 lists, plus the Sun, Moon and planets. Search forgives typos. Tonight's list accounts for altitude, brightness, the Moon, twilight and the trees and roofs of a horizon you record once. Your observing lists and logbook are stored on the telescope.
+
+**A sky chart.** Fast, simple, with the telescope's reticle and your eyepiece's field drawn to scale.
+
+**Sky calibration.** Once per telescope: the firmware visits 12 to 20 stars, you centre each, and it fits the mount's mechanical errors. After that every GoTo is corrected for them.
+
+**It looks after the telescope.** The mirror fan runs from the difference between mirror and air temperature and estimates when the mirror will have cooled. The dew heater follows the dew point. A battery gauge warns when the battery runs low, and switches the heater and fan off when it is nearly empty.
+
+**Dark, and darker.** Two themes: a red-only night theme on pure black for observing, and a neutral dark one for setup. Every screenshot the tests take in the night theme is checked pixel by pixel for green or blue light.
+
+**Updates with a way back.** New firmware uploads from the browser into a second slot. It has to run for 30 seconds and serve the page before it is kept; if it doesn't, the board returns to the previous version by itself. Settings, alignment and lists download as one backup file.
+
+## Works with the apps you already use
+
+| App | Connects as | Port |
+|---|---|---|
+| SkySafari | Meade LX200 Classic for GoTo, or Basic Encoder System for push-to | 4030 |
+| Stellarium | LX200 over TCP | 4030 or 9999 |
+| KStars / Ekos (INDI) | LX200 Basic or LX200 OnStep | 9999 |
+| NINA, SharpCap, other ASCOM apps | ASCOM Alpaca telescope, found automatically | 11111 |
+
+The web page keeps working alongside them. The telescope shows the exact settings for each app under More → Connect other apps.
+
+## Safety
+
+- **The Sun.** GoTo and push-to targets within 15° of the Sun are refused while the Sun is up, and tracking stops if it drifts to within 10°. This is a backstop, not a solar filter: never point a telescope near the Sun without a proper filter over the front.
+- **The base.** The motors stay inside the range you measured by hand, so they cannot drive the tube into the rocker box.
+- **STOP** is on screen wherever the telescope can move, and acts when your finger touches it.
+- **A lost connection stops motion.** A held arrow has to be repeated ten times a second; the telescope stops 450 ms after the last one, and when the page disconnects.
+- **A stalled program stops motion.** The step generator stops a motor that has had no new command from the control loop for half a second.
+
+## How it is tested
+
+Nothing here has met real hardware yet, so everything that can be checked without it is.
+
+| What | Result |
+|---|---|
+| C++ unit tests | 69 tests, 1,573 checks, also clean under the address and undefined-behaviour sanitizers |
+| Astronomy against astropy | apparent place within 0.30″, altitude and azimuth within 0.70″ |
+| Pointing in simulation, on a mount with tilt, index and mechanical errors | 2 stars: about 30′. 3 stars: 2–4′. After sky calibration: under 1′. Tracking over 20 minutes: 0.4″ RMS |
+| Network tests over real sockets | 13 of 13 against the simulator, 12 of 12 against the ESP32 image in QEMU |
+| Web interface | 48 logic tests; a 16-step click-through in headless Chromium, from the first-run wizard to a backup and restore; 160 screenshots checked |
+| ASCOM ConformU | no errors, warnings or issues |
+| Firmware update in QEMU | wrong image refused, unconfirmed image rolled back, confirmed image kept |
+
+The pointing figures and the install-and-rollback run of the firmware update date from before the setup wizard was reworked and the project renamed; the other rows were run again on the current code. Details, and what only a real board can show, are in [docs/design.md](docs/design.md#6-verification-checked-before-flashing).
+
+## Rockerstep or OnStepX?
+
+[OnStepX](https://github.com/hjd1964/OnStepX) is the established open firmware for telescope mounts. It is mature and widely used, and it covers equatorial and fork mounts, many controller boards, focusers and rotators. If you have an equatorial mount, or want something proven tonight, use OnStepX.
+
+Rockerstep started as a replacement for OnStepX on one Dobsonian and stays narrow on purpose: alt-azimuth only, one board, built around absolute encoders and a phone. In return, setup is a wizard that measures the mount, alignment needs no star names, and you can push the tube by hand at any time.
+
+## Build from source
+
+```sh
+ninja -C build unit_tests && build/unit_tests       # C++ tests
+node --test tests/web/                              # web logic tests
+ROCKERSTEP_SIM=build/platform/sim/rockerstep-sim node --test tests/e2e/   # network tests
+```
+
+The board firmware needs ESP-IDF 6.1: see [platform/esp32/README.md](platform/esp32/README.md), which also covers the QEMU build. The web interface is plain ES modules with no `node_modules`; `tools/build-web.sh` bundles it with esbuild for the firmware: see [web/README.md](web/README.md).
 
 | Directory | Contents |
 |---|---|
-| `core/` | portable C++20: astronomy, pointing model, motion control, devices, app, network, protocols |
-| `platform/esp32/` | ESP-IDF 6.1 project for the E4 (and the QEMU test build) — see its README |
-| `platform/sim/` | Linux simulator of the whole telescope (`rockerstep-sim`) |
-| `web/` | the phone interface (Preact + htm, bundled with esbuild) |
-| `data/` | star and deep-sky catalogues (with their licences) |
-| `tests/` | unit tests (C++), web logic tests and end-to-end tests (node) |
-| `docs/api.md` | the web API, also the reference for the protocols |
-| `PLAN.md` | design, pin map, verification plan |
+| `core/` | portable C++20: astronomy, pointing model, motion control, devices, network, protocols |
+| `platform/esp32/` | ESP-IDF project for the E4 board, and the QEMU test build |
+| `platform/sim/` | the simulator: mount physics, sky, sensors |
+| `web/` | the phone interface (Preact and htm) |
+| `data/` | star and deep-sky catalogues, with the script that builds them |
+| `tests/` | unit tests, web tests, end-to-end tests |
 
-## Wiring (FYSETC E4 V1.0)
+## Documentation
 
-All additions are passive: plugs, a micro-SD breakout and a few resistors. **Never connect 5 V or the
-battery to an ESP32 pin**; the encoders and the air sensor run on 3.3 V.
+- [Hardware and wiring](docs/hardware.md): parts, pin map, every plug
+- [First flash and first start](docs/first-flash.md): backup, flashing, the bench checklist
+- [Design](docs/design.md): architecture, algorithms, verification, risks
+- [Web API](docs/api.md): the WebSocket and HTTP contract, and how other apps connect
+- [ESP32 build](platform/esp32/README.md): build, partitions, tasks, QEMU
+- [Web interface](web/README.md): structure, development, build
+- [Catalogue data](data/tools/README.md): sources and how the files are built
 
-### Board preparation (as for OnStepX)
-- Factory UART jumper caps (GPIO21/22 → driver UART) and the DIAG jumper caps: **off**.
-- The wire from the Z-MIN signal pin (GPIO15) to M-TX: **keep** (the drivers are programmed over it).
-  Leave the Z-MIN connector (P12) itself **empty**: a probe or switch there would pull that line down.
-- A wire from M-RX to Y-MIN, if you added one for read-back tests: **remove** (Y-MIN is the altitude
-  drive-switch input).
+## Status
 
-### Motors
-| Axis | Driver socket | Notes |
-|---|---|---|
-| Azimuth | X | coils on pins 1–2 and 3–4 of the socket (check your cable: StepperOnline 17HE19-2004S is black–blue and green–red) |
-| Altitude | Y | same |
-| (spare) | Z, E0 | held at zero current; reserved for a focuser / field derotator |
+Version 0.1.0. Complete in simulation; the first flash and the bench checklist on the real board come next. Pins and drivers are reserved for a focuser and a field derotator.
 
-Directions and the real gear ratio are measured by the setup wizard; you don't have to get the motor
-direction right.
+Reports from real hardware are the most useful contribution right now, good or bad. Issues and pull requests are welcome.
 
-### Encoders (MT6835 boards, SPI)
-The SPI bus comes out of the micro-SD slot through a passive micro-SD breakout card.
+## Licence
 
-| Signal | micro-SD pin | ESP32 | Az encoder | Alt encoder |
-|---|---|---|---|---|
-| 3.3 V | 4 (VDD) | — | VCC | VCC |
-| GND | 6 (VSS) | — | GND | GND |
-| SCK | 5 (CLK) | GPIO18 | SCK | SCK |
-| MISO | 7 (DAT0) | GPIO19 | SDO/MISO | SDO/MISO |
-| MOSI | 3 (CMD) | GPIO23 | SDI/MOSI | SDI/MOSI |
-| CS az | 2 (CD/DAT3) | GPIO5 | CS | — |
-| CS alt | I2C header P17 SDA | GPIO21 | — | CS |
-
-(micro-SD pin numbers; the breakout's labels may use the SD names CLK, CMD, DAT0, CD/DAT3.)
-Use short twisted or shielded cable; the bus runs at 2 MHz. Each encoder needs its magnet centred
-on the axis, 0.5–1.5 mm from the chip; the web interface shows "weak magnet" if it is too far.
-
-### Sensors
-| Sensor | Where | ESP32 | Notes |
-|---|---|---|---|
-| AM2302 (air temperature + humidity) | I2C header P17 SCL | GPIO22 | power from 3.3 V (not 5 V) |
-| Mirror temperature: 10 k NTC (B 3950) | TE thermistor input | GPIO36 | put a **10 kΩ resistor in parallel** with the NTC in the plug |
-| Battery voltage | TB thermistor input | GPIO39 | 22 kΩ from battery + to the TB signal pin, 2.2 kΩ from TB signal to GND |
-| Drive engaged switches (optional) | X-MIN / Y-MIN | GPIO34 / 35 | switch to GND, closed = drive engaged |
-
-### Outputs
-| Output | Where | ESP32 | Notes |
-|---|---|---|---|
-| Mirror fan | HEAT_BED | GPIO4 | runs at battery voltage (20 V with the USB-PD trigger): a 24 V fan directly (speed control), or a 12 V fan behind a small DC-DC converter (set the fan to on/off mode) |
-| Dew heater(s) | HEAT_E0 | GPIO2 | battery voltage; for a 12 V heater on 20 V set "heater maximum" to 0.36 so it never gets more than its rated power |
-| LED radar + tray light (WS2812) | fan plug P2 | GPIO13 | fan-voltage jumper on **5 V**; LED 5 V from P2 +, LED GND from any GND pin, LED DIN from P2 −, and a **470 Ω resistor between P2 + and P2 −** in the plug. The board's transistor inverts the signal; the firmware sends it inverted |
-
-## First flash
-
-Build (or take the released binaries), then flash over USB — see `platform/esp32/README.md`. The
-first time, erase the whole flash: OnStepX/Marlin leave their own data where this firmware keeps its
-WiFi calibration and settings.
-
-```sh
-cd platform/esp32
-idf.py -p /dev/ttyUSB0 erase-flash     # first time only (keep your full-flash backup to go back)
-idf.py -p /dev/ttyUSB0 flash
-```
-
-## First start
-
-1. Power the board. Join the WiFi hotspot **Rockerstep-XXXX** (password `telescope`) with the phone.
-2. Android may say "no internet": choose **Stay connected**. Open **http://192.168.4.1** (the setup page
-   usually opens by itself the first time).
-3. The setup wizard asks for your location and (optionally) your home WiFi, then checks the encoders,
-   motors, LED radar and sensors one by one.
-
-At home, once the telescope knows your home WiFi, it is also reachable as **http://rockerstep.local**
-(or at the address your router gives it) and takes the time from the internet.
-
-## Bench checklist (before the board goes into the telescope)
-
-Do these in order; stop at the first one that fails and look at Settings → Diagnostics and the log.
-
-1. **USB power only, nothing connected.** The hotspot appears; the page loads; Diagnostics shows the
-   firmware version, "reset: power-on", and one minute after start the log shows the loop timings
-   (motion loop average well under 1000 µs).
-2. **Encoders** (USB power is enough). Diagnostics → encoders: both "ok", no CRC errors; turn each
-   magnet by hand and watch the angle follow; "weak magnet" must not show.
-3. **Sensors.** Air temperature/humidity plausible (AM2302 needs ~2 s after power-up); mirror
-   temperature near room temperature with the NTC, "no sensor" without it; battery voltage within
-   0.2 V of a multimeter (adjust the battery calibration in Settings if not).
-4. **LED radar.** Setup wizard → LED test: the centre glows dim, a bright bar on the right (+azimuth)
-   and a dot at the top (+altitude). If the image is rotated or mirrored, fix it in the same step.
-   If nothing lights: check the 5 V jumper and the 470 Ω resistor. If the LEDs light in wrong colours
-   or flicker, the line is too slow for the WS2812 timing: try 330 Ω instead of 470 Ω.
-5. **Fan and heater** (battery connected). Comfort → fan On, then heater On at a low level: the fan
-   spins, the heater warms. Back to Auto.
-6. **Motors** (battery connected, belts off or motors free to turn). Standby power about 2 W. Setup
-   wizard → motor test, one axis at a time: the motor turns briefly and smoothly. (The measured gear
-   ratio is only meaningful on the telescope; don't apply it on the bench.)
-7. **Firmware update path.** Settings → Firmware: upload the same `rockerstep.bin` again; the board
-   restarts and the version shows "confirmed" after 30 s.
-
-On the telescope, run the full setup wizard (encoder directions, motor test with "apply", altitude
-zero with a level, limits), then a two-star alignment, then the sky calibration once.
-
-## Licences
-Firmware: GPL-3.0-or-later. Catalogue data keeps its own licences (`data/LICENSES.md`). Bundled web
-libraries (Preact, htm, astronomy-engine): MIT.
+GPL-3.0-or-later; see [LICENSE](LICENSE). The catalogue files keep the licences of their sources: HYG (stars) and OpenNGC (deep sky) under CC BY-SA 4.0, d3-celestial (constellation lines) under BSD-3-Clause; details in [data/LICENSES.md](data/LICENSES.md). The web interface bundles Preact (MIT), htm (Apache-2.0) and Astronomy Engine (MIT).

@@ -33,8 +33,8 @@ esptool --chip esp32 -p /dev/ttyUSB0 -b 460800 write-flash --flash-mode dio --fl
   0xf000 ota_data_initial.bin 0x20000 rockerstep.bin
 ```
 
-The first flash replaces OnStepX completely (new partition table). Later updates go through the web
-interface (Settings > Firmware update). A new firmware confirms itself once it has run for 30 s and
+The first flash replaces the old firmware completely (new partition table). Later updates go through the web
+interface (More > Settings > Backup and update). A new firmware confirms itself once it has run for 30 s and
 the web page has connected to it; if it crashes, hangs or cannot be reached before that, the board
 goes back to the previous version at the next restart. (Updates are refused until the running
 firmware has confirmed itself.) The QEMU build is named `rockerstep-qemu` and is refused by the board.
