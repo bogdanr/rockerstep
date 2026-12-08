@@ -6,11 +6,12 @@ import { call } from './conn.js';
 import { Action, Sheet, SkyDot } from './kit.js';
 import { closeOverlay, openOverlay, go } from './router.js';
 import { useSite, useHorizon, saveUser, eyepieceOf } from './data.js';
-import { resolveKey, positionNow, riseTransitSet, skyArgs } from './objects.js';
+import { resolveKey, positionNow, positionFn, riseTransitSet, skyArgs } from './objects.js';
 import { fmtMag, fmtSize, fmtRA, fmtDec, fmtTime, fmtDeg, skyPlace, fmtAngle, fmtDate, compassWord } from '../lib/format.js';
 import { conName } from '../lib/names.js';
 import { sepRaDec } from '../lib/vec.js';
 import { bodyInfo } from '../lib/sky.js';
+import { nextAbove } from '../lib/horizon.js';
 
 export async function appendLog(entry) {
   const log = Array.isArray(store.user.log) ? store.user.log : [];
@@ -71,6 +72,13 @@ export function ObjectCard({ objKey }) {
   }));
   const [seenForm, setSeenForm] = useState(false);
   const obj = useMemo(() => resolveKey(cat, objKey, Date.now(), site), [cat, objKey, site, Math.floor(tick / 60000)]);
+  // When it is next above your horizon (now, if it is up), and whether your recorded horizon
+  // (trees, roofs) is what hides it until then.
+  const clear = useMemo(() => {
+    const fn = positionFn(obj, site);
+    const t = fn ? nextAbove(fn, horizon, Date.now()) : null;
+    return { t, yours: t != null && horizon(fn(t).az) > 0.25 };
+  }, [obj, site, horizon]);
   const close = () => closeOverlay('o');
   if (!obj) {
     return html`<${Sheet} onClose=${close}><div class="empty">${cat ? 'Unknown object.' : 'Loading the catalogue…'}</div></${Sheet}>`;
@@ -99,18 +107,25 @@ export function ObjectCard({ objKey }) {
   const where = pos
     ? (pos.alt < 0 ? 'Below the horizon' : up ? cap(skyPlace(pos.az, pos.alt)) : `Behind your horizon (${compassWord(pos.az)})`)
     : '';
+  // Rise times of things that are not up are on the button below.
   const times = [];
-  if (rts) {
+  if (rts && up) {
     const soon = (t) => t && t > tick && t - tick < 18 * 3600000;
-    if (rts.never) times.push('never rises here');
-    else if (pos && pos.alt < 0) {
-      if (soon(rts.rise)) times.push(`rises ${fmtTime(rts.rise)}`);
-    } else {
-      if (soon(rts.transit) && rts.transit - tick > 20 * 60000) times.push(`highest ${fmtTime(rts.transit)}${rts.maxAlt != null ? ` (${Math.round(rts.maxAlt)}°)` : ''}`);
-      if (rts.circumpolar) times.push('never sets here');
-      else if (soon(rts.set)) times.push(`sets ${fmtTime(rts.set)}`);
-    }
+    if (soon(rts.transit) && rts.transit - tick > 20 * 60000) times.push(`highest ${fmtTime(rts.transit)}${rts.maxAlt != null ? ` (${Math.round(rts.maxAlt)}°)` : ''}`);
+    if (rts.circumpolar) times.push('never sets here');
+    else if (soon(rts.set)) times.push(`sets ${fmtTime(rts.set)}`);
   }
+  // The main button: Go when it can go there, otherwise why not (no GoTo into the ground or the Sun).
+  const offline = live.conn !== 'open';
+  let primary = null;
+  if (!isSun) {
+    if (!pos) primary = html`<button class="btn primary big go info" disabled>Set your location to use Go</button>`;
+    else if (!up) primary = html`<button class="btn primary big go info" disabled><${Icon} name="horizon" />${notUpWords(pos, clear, rts, !!obj.body)}</button>`;
+    else if (sunWarn) primary = html`<button class="btn primary big go info" disabled><${Icon} name="sun" />Too close to the Sun</button>`;
+    else if (!live.aligned && !offline) primary = html`<button class="btn primary big go" onClick=${() => { close(); setTimeout(() => go(['align']), 60); }}><${Icon} name="align" />Align first, then Go</button>`;
+    else primary = html`<${Action} cls="primary big go" icon="target" disabled=${offline} onClick=${doGo}>Go to ${obj.title}</${Action}>`;
+  }
+  const canGuide = !isSun && up && !sunWarn;
   const facts = [
     obj.mag != null && [fmtMag(obj.mag).replace('mag ', ''), 'magnitude'],
     obj.size ? [obj.kind === 'planet' || obj.kind === 'moon' || obj.kind === 'sun' ? fmtSize(obj.size) : fmtSize(obj.size, obj.sizeMin), 'size'] : null,
@@ -144,19 +159,27 @@ export function ObjectCard({ objKey }) {
         ${live.slewing ? html`<b>Moving… ${fmtAngle(live.target.dist)} to go</b>` : live.target.inField ? html`<b>In the eyepiece${live.state === 'tracking' ? ', tracking' : ''}.</b>` : html`<b>${fmtAngle(live.target.dist)} from the target</b>`}
       </div>`}
       <div class="actions">
-        ${!isSun && (live.aligned || live.conn !== 'open'
-          ? html`<${Action} cls="primary big go" icon="target" disabled=${!up || live.conn !== 'open' || sunWarn} onClick=${doGo}>${up ? `Go to ${obj.title}` : 'Not up now'}</${Action}>`
-          : html`<button class="btn primary big go" onClick=${() => { close(); setTimeout(() => go(['align']), 60); }}><${Icon} name="align" />Align first, then Go</button>`)}
-        ${!isSun && html`<${Action} icon="radar" disabled=${!up || live.conn !== 'open' || !live.aligned} onClick=${doGuide}>Guide me</${Action}>`}
+        ${primary}
+        ${canGuide && html`<${Action} icon="radar" disabled=${offline || !live.aligned} onClick=${doGuide}>Guide me</${Action}>`}
         <button class="btn" onClick=${() => { close(); setTimeout(() => go(['chart'], { c: obj.key }), 60); }}><${Icon} name="chart" />On the chart</button>
         <${Action} icon=${inList ? 'check' : 'plus'} onClick=${() => toggleInList(obj.key)}>${inList ? 'In my list' : 'Add to my list'}</${Action}>
         ${!isSun && html`<button class="btn" onClick=${() => setSeenForm(true)}><${Icon} name="eye" />${seenAt ? 'Seen again' : 'I saw it'}</button>`}
       </div>
       ${seenAt && html`<p class="small muted">In your logbook: seen ${fmtDate(seenAt)}.</p>`}
       ${seenForm && html`<${SeenForm} obj=${obj} onDone=${() => setSeenForm(false)} />`}
-      ${!live.aligned && !isSun && html`<p class="small muted">Go and Guide me need the telescope to be aligned on the sky (Align tab, about 2 minutes).</p>`}
+      ${!live.aligned && canGuide && html`<p class="small muted">Go and Guide me need the telescope to be aligned on the sky (Align tab, about 2 minutes).</p>`}
     </div>
   </${Sheet}>`;
 }
 
 const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+
+// "Below the horizon · rises 02:37", "... · visible from 04:56" (when your recorded horizon hides it
+// until then), "Behind your horizon · visible from 23:10", "... · never rises here".
+function notUpWords(pos, clear, rts, moving) {
+  const below = pos.alt < 0;
+  const head = below ? 'Below the horizon' : 'Behind your horizon';
+  if (clear.t) return `${head} · ${below && !clear.yours ? 'rises' : 'visible from'} ${fmtTime(clear.t)}`;
+  if (below && rts?.never) return `${head} · never rises here`;
+  return `${head} · ${moving ? 'not up in the next day' : 'stays behind your horizon'}`;
+}

@@ -42,3 +42,28 @@ export function horizonTable(points, flat = 0) {
     return t[i] + (t[i + 1] - t[i]) * (a - i);
   };
 }
+
+// First time at or after `ms` when something is above the horizon: `posAt(ms)` gives its {az, alt},
+// `horizonFn(az)` the horizon's altitude there. Coarse steps, then bisection to ~20 s.
+// null when it stays below for `maxMs` (e.g. a southern star that never rises here).
+export function nextAbove(posAt, horizonFn, ms, { stepMs = 600000, maxMs = 36 * 3600000 } = {}) {
+  const above = (t) => {
+    const p = posAt(t);
+    return p.alt > horizonFn(p.az);
+  };
+  if (above(ms)) return ms;
+  let lo = ms;
+  for (let t = ms + stepMs; t <= ms + maxMs; t += stepMs) {
+    if (above(t)) {
+      let hi = t;
+      while (hi - lo > 20000) {
+        const mid = (lo + hi) / 2;
+        if (above(mid)) hi = mid;
+        else lo = mid;
+      }
+      return hi;
+    }
+    lo = t;
+  }
+  return null;
+}

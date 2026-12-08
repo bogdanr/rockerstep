@@ -89,7 +89,9 @@ class Hal {
   // Network.
   virtual void wifiApply(const WifiConfig& cfg) = 0;
   virtual WifiStatus wifiStatus() = 0;
-  virtual std::vector<WifiNetwork> wifiScan() = 0;
+  // Networks seen by the last scan. With start = true a new scan begins in the background (if none is
+  // running); `scanning` tells whether one is in progress. Never blocks: a scan takes ~3 s.
+  virtual std::vector<WifiNetwork> wifiScan(bool start, bool& scanning) = 0;
   // NTP: returns true and the UTC time once synchronised (home WiFi only).
   virtual bool ntpTime(int64_t& unixUs) = 0;
 

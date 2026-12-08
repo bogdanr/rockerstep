@@ -40,7 +40,8 @@ export function CalibScreen() {
     setCurrent({ ...s, args });
   };
   const record = async () => {
-    const r = await call('calib.add', { ra: current.args.ra, dec: current.args.dec, name: current.name });
+    // Same star as the GoTo: J2000 position with its proper motion (the telescope brings it to date).
+    const r = await call('calib.add', { ...current.args, name: current.name });
     await refreshAlign();
     setCurrent(null);
     setPreview(null);

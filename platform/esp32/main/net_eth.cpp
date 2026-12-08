@@ -48,7 +48,8 @@ class EthNet : public Network {
     s.staIp = ip_;
     return s;
   }
-  std::vector<app::WifiNetwork> scan() override {
+  std::vector<app::WifiNetwork> scan(bool, bool& scanning) override {
+    scanning = false;
     return {{"HomeNetwork", -48, true}, {"Neighbour", -77, true}, {"Cafe guest", -85, false}};
   }
   bool ntpTime(int64_t&) override { return false; }

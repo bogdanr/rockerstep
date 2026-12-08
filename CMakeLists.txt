@@ -25,7 +25,7 @@ target_include_directories(dobcore PUBLIC core)
 target_compile_options(dobcore PRIVATE ${DOB_WARN})
 target_compile_definitions(dobcore PUBLIC DOB_HOST=1)
 
-add_library(dobsimworld STATIC platform/sim/sim_world.cpp platform/sim/sim_hal.cpp)
+add_library(dobsimworld STATIC platform/sim/sim_world.cpp platform/sim/sim_hal.cpp platform/sim/sim_rpc.cpp)
 target_link_libraries(dobsimworld PUBLIC dobcore)
 target_include_directories(dobsimworld PUBLIC platform/sim)
 target_compile_options(dobsimworld PRIVATE ${DOB_WARN})

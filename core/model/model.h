@@ -36,7 +36,17 @@ struct PointingModel {
   bool aligned = false;
   int points = 0;       // number of alignment points behind R
   double rms = 0;       // radians, on-sky RMS of the last fit
+  // Local correction at the last sync, on top of the fit: directions near syncH (the fitted direction of
+  // the synced point) are rotated by syncRot (axis * angle, horizon frame), fully within kSyncInner and
+  // fading to nothing at kSyncOuter. Fits always work without it (haveSync = false).
+  bool haveSync = false;
+  Vec3 syncH;
+  Vec3 syncRot;
 };
+constexpr double kSyncInner = 5.0 * kDeg;
+constexpr double kSyncOuter = 30.0 * kDeg;
+// Weight of the sync correction at an angular distance d from the sync point.
+double syncWeight(double d);
 
 void horizonToEncoder(const PointingModel& pm, double az, double altObs, double& tAz, double& tAlt);
 void encoderToHorizon(const PointingModel& pm, double tAz, double tAlt, double& az, double& altObs);

@@ -5,7 +5,7 @@ import { useStore, toast } from './store.js';
 import { call } from './conn.js';
 import { Action, Field, Pick, Toggle, PageTitle, MenuItem, KV } from './kit.js';
 import { go, back } from './router.js';
-import { saveSettings, refreshSettings } from './data.js';
+import { saveSettings, refreshSettings, scanWifi } from './data.js';
 import { CITIES, nearestCity } from '../lib/cities.js';
 import { parseLatLon, fmtDeg } from '../lib/format.js';
 
@@ -301,8 +301,10 @@ function WifiPage() {
       <p class="small soft">At home the telescope joins your WiFi, so you can use it from the house (up to 3 networks).</p>
       ${w.sta.map((n, i) => html`<div style="display:flex;align-items:center;gap:8px"><span style="flex:1">${n.ssid}</span>
         <button class="icon-btn" aria-label=${`Forget ${n.ssid}`} onClick=${() => saveSettings({ wifi: { sta: w.sta.filter((_, k) => k !== i) } })}><${Icon} name="trash" size="20" /></button></div>`)}
-      <${Action} cls="small" busyText="Scanning…" onClick=${async () => setScan(await call('wifi.scan', {}, { timeout: 15000 }))}>Scan for networks</${Action}>
-      ${scan && html`<div class="chips" style="flex-wrap:wrap">${scan.map((n) => html`<button class="chip" aria-pressed=${String(net.ssid === n.ssid)} onClick=${() => setNet({ ...net, ssid: n.ssid })}>${n.ssid} ${n.rssi} dBm${n.secure ? '' : ' (open)'}</button>`)}</div>`}
+      <${Action} cls="small" busyText="Scanning…" onClick=${async () => setScan(await scanWifi(setScan))}>Scan for networks</${Action}>
+      ${scan && (scan.length
+        ? html`<div class="chips" style="flex-wrap:wrap">${scan.map((n) => html`<button class="chip" aria-pressed=${String(net.ssid === n.ssid)} onClick=${() => setNet({ ...net, ssid: n.ssid })}>${n.ssid} ${n.rssi} dBm${n.secure ? '' : ' (open)'}</button>`)}</div>`
+        : html`<p class="small muted">No networks found.</p>`)}
       <${Field} type="text" label="Network name" value=${net.ssid} onCommit=${(v) => setNet({ ...net, ssid: v })} />
       <${Field} type="password" label="Password" value=${net.pass} autocomplete="new-password" onCommit=${(v) => setNet({ ...net, pass: v })} />
       <${Action} disabled=${!net.ssid || w.sta.length >= 3} onClick=${async () => {

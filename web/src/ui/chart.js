@@ -1,15 +1,17 @@
 // Sky chart: canvas, horizon-up stereographic view (good from a 1° finder view to the whole sky),
 // touch pan/zoom, tap to open an object. Draws stars by magnitude, constellation lines on the
-// sphere, deep-sky symbols, planets, the local horizon, the target and the scope with its field.
+// sphere, deep-sky symbols, planets, the ground below the local horizon (everything there dimmed),
+// the target and the scope with its field.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { html, Icon } from './html.js';
 import { store, useStore, subscribe } from './store.js';
 import { siteOf, eyepieceOf, loadCatalogs } from './data.js';
 import { openOverlay } from './router.js';
-import { makeProjector, panView, zoomView, clipRuns } from '../lib/projection.js';
+import { makeProjector, panView, zoomView, clipRuns, groundShape } from '../lib/projection.js';
 import { makeFrame } from '../lib/coords.js';
 import { mul3, vecAzAlt, dot, clamp, D2R } from '../lib/vec.js';
-import { normalizeHorizon, horizonAlt } from '../lib/horizon.js';
+import { normalizeHorizon, horizonTable } from '../lib/horizon.js';
+import { placeLabels } from '../lib/labels.js';
 import { bodyInfo, PLANETS } from '../lib/sky.js';
 import { dsoTitle } from '../lib/catalog.js';
 import { ratingOf } from '../lib/describe.js';
@@ -32,7 +34,7 @@ function palette() {
   const day = document.documentElement.classList.contains('day');
   return {
     day, bg: v('--sky-chart-bg') || '#000', ink1: v('--ink-1'), ink2: v('--ink-2'), ink3: v('--ink-3'), ink4: v('--ink-4'),
-    rule1: v('--rule-1'), rule2: v('--rule-2'), ground: v('--raise-1'), red: v('--red'),
+    rule1: v('--rule-1'), rule2: v('--rule-2'), ground: v('--chart-ground') || (day ? '#a99d86' : '#2a0000'), red: v('--red'),
     star: day ? '#1c1915' : v('--ink-1'),
   };
 }
@@ -232,6 +234,13 @@ function pick(hits, x, y) {
   return best;
 }
 
+// Label positions: right of the object, else left, above, below. Constellation names: on their
+// spot or nudged up/down, else left out.
+const objAlts = (r) => [[r + 4, 0, 'left'], [-r - 4, 0, 'right'], [0, -r - 9, 'center'], [0, r + 9, 'center']];
+const CON_ALTS = [[0, 0], [0, -14], [0, 14], [0, -28], [0, 28]];
+const widths = new Map();
+const F11 = '11px system-ui, sans-serif', F12 = '12px system-ui, sans-serif', F13B = '600 13px system-ui, sans-serif', F14B = '600 14px system-ui, sans-serif';
+
 function draw(ctx, v, P) {
   const { w, h } = v;
   const hits = [];
@@ -254,27 +263,16 @@ function draw(ctx, v, P) {
   const fov = p.fov;
   const pxDeg = p.pxPerDeg;
   const on = (x, y, m = 20) => x > -m && y > -m && x < w + m && y < h + m;
+  const showLabels = store.prefs.chartLabels !== false;
+  const labels = [];
 
-  // Ground and local horizon (filled at the end, over the stars, to dim what is below it).
+  // The local horizon: the one you recorded, at least the mount's limit, never below 0°.
   const hzPts = normalizeHorizon(store.user.horizon || []);
   const flat = store.settings?.mount?.horizonAlt ?? 0;
-  const ground = [];
-  for (let az = 0; az <= 360; az += 2) ground.push(vecAzAlt(az, Math.max(0, horizonAlt(hzPts, az, flat))));
-  for (let az = 360; az >= 0; az -= 10) ground.push(vecAzAlt(az, -60));
-  ground.push(ground[0]);
-  const placed = [];
-  const label = (text, x, y, color, font) => {
-    ctx.font = font;
-    const tw = ctx.measureText(text).width;
-    const box = [x, y - 8, x + tw, y + 8];
-    for (const b of placed) if (box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]) return;
-    placed.push(box);
-    ctx.fillStyle = color;
-    ctx.fillText(text, x, y);
-  };
+  const hzTab = horizonTable(hzPts, flat);
+  const H = (az) => Math.max(0, hzTab(az));
 
   // Alt/az grid.
-  ctx.lineWidth = 1;
   const strokeRuns = (pts, style, width = 1, dash = null) => {
     ctx.strokeStyle = style;
     ctx.lineWidth = width;
@@ -289,20 +287,15 @@ function draw(ctx, v, P) {
     }
     ctx.setLineDash([]);
   };
-  for (const alt of [0, 30, 60]) {
+  for (const alt of [30, 60]) {
     const pts = [];
     for (let az = 0; az <= 360; az += 2) pts.push(vecAzAlt(az, alt));
-    strokeRuns(pts, alt === 0 ? P.ink3 : P.rule2, alt === 0 ? 1.5 : 1, alt === 0 ? null : [4, 6]);
+    strokeRuns(pts, P.rule2, 1, [4, 6]);
   }
   for (let az = 0; az < 360; az += 45) {
     const pts = [];
     for (let alt = 0; alt <= 88; alt += 4) pts.push(vecAzAlt(az, alt));
     strokeRuns(pts, P.rule2, 1, [2, 8]);
-  }
-  if (hzPts.length) {
-    const pts = [];
-    for (let az = 0; az <= 360; az += 2) pts.push(vecAzAlt(az, horizonAlt(hzPts, az, flat)));
-    strokeRuns(pts, P.ink3, 1.5);
   }
   ctx.textBaseline = 'middle';
 
@@ -324,14 +317,12 @@ function draw(ctx, v, P) {
         }
       }
       if (fov > 25 && fov < 200) {
-        ctx.textAlign = 'center';
         for (const l of cat.lines.labels) {
           const q = mul3(m, l.vec);
           if (dot(q, c) < minDot || q[2] < -0.05) continue;
           const s = project(q);
-          if (on(s[0], s[1], 0)) label(l.name.toUpperCase(), s[0], s[1], P.ink4, '11px system-ui, sans-serif');
+          if (on(s[0], s[1], 0)) labels.push({ text: l.name.toUpperCase(), x: s[0], y: s[1], prio: 0, color: P.ink4, font: F11, align: 'center', h: 13, alts: CON_ALTS, strict: true });
         }
-        ctx.textAlign = 'left';
       }
     }
     // Stars.
@@ -339,7 +330,6 @@ function draw(ctx, v, P) {
     const lim = clamp(4.6 + 2.4 * Math.log10(150 / fov), 3.5, 6.6);
     const k = clamp(0.9 + 0.35 * Math.log10(150 / fov), 0.8, 1.7);
     ctx.fillStyle = P.star;
-    const labels = [];
     for (let i = 0; i < S.n; i++) {
       const mag = S.mag[i];
       if (mag > lim) continue;
@@ -348,16 +338,14 @@ function draw(ctx, v, P) {
       const s = project(q);
       if (!on(s[0], s[1])) continue;
       const r = Math.max(0.55, (lim - mag + 1.2) * k * 0.62);
-      if (q[2] < 0) ctx.globalAlpha = 0.35;
       ctx.beginPath();
       ctx.arc(s[0], s[1], r, 0, 6.2832);
       ctx.fill();
-      ctx.globalAlpha = 1;
       if (mag < lim - 1.5 || mag < 3.2) hits.push({ x: s[0], y: s[1], r, key: `star:${i}`, prio: 3 - mag });
-      if (store.prefs.chartLabels !== false && S.name[i] && (mag < 1.6 || (fov < 60 && mag < 3) || fov < 20)) labels.push([S.name[i], s[0] + r + 3, s[1]]);
+      if (showLabels && S.name[i] && (mag < 1.6 || (fov < 60 && mag < 3) || fov < 20)) {
+        labels.push({ text: S.name[i], x: s[0], y: s[1], prio: 40 - mag, color: P.ink3, font: F12, alts: objAlts(r) });
+      }
     }
-    ctx.textAlign = 'left';
-    for (const [t, x, y] of labels) label(t, x, y, P.ink3, '12px system-ui, sans-serif');
 
     // Deep-sky objects.
     if (store.prefs.chartDso !== false) {
@@ -376,39 +364,17 @@ function draw(ctx, v, P) {
         ctx.strokeStyle = major ? P.ink2 : P.ink3;
         symbol(ctx, o, s[0], s[1], r, pxDeg);
         hits.push({ x: s[0], y: s[1], r, key: `dso:${o.id}`, prio: major ? 5 : 1 });
-        if (store.prefs.chartLabels !== false && (major && (fov < 90 || o.m) || fov < 8)) {
-          label(dsoTitle(o), s[0] + r + 3, s[1] + r * 0.4 + 2, major ? P.ink2 : P.ink3, '12px system-ui, sans-serif');
+        // Labels keep off the symbols when they can (constellation names always do).
+        labels.push({ obstacle: true, soft: true, box: [s[0] - r, s[1] - r, s[0] + r, s[1] + r] });
+        if (showLabels && ((major && (fov < 90 || o.m)) || fov < 8)) {
+          const rr = Math.min(r, 40);
+          labels.push({ text: dsoTitle(o), x: s[0], y: s[1], prio: major ? 50 + (o.m ? 5 : 0) + (ratingOf(o) || 0) : 20, color: major ? P.ink2 : P.ink3, font: F12, alts: objAlts(rr) });
         }
       }
     }
   }
 
-  ctx.fillStyle = P.day ? 'rgba(200,190,170,0.55)' : 'rgba(0,0,0,0.62)';
-  for (const run of clipRuns(ground, c, Math.max(minDot, -0.8))) {
-    ctx.beginPath();
-    run.forEach((q, i) => {
-      const s = project(q);
-      i ? ctx.lineTo(s[0], s[1]) : ctx.moveTo(s[0], s[1]);
-    });
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.font = '600 14px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = P.ink2;
-  for (let az = 0; az < 360; az += 45) {
-    const q = vecAzAlt(az, -1.5);
-    if (dot(q, c) < minDot) continue;
-    const s = project(q);
-    if (on(s[0], s[1])) ctx.fillText(compass8(az), s[0], clamp(s[1] + 10, 12, h - 12));
-  }
-
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-
   // Sun, Moon, planets.
-  ctx.font = '600 13px system-ui, sans-serif';
   for (const body of ['Sun', 'Moon', ...PLANETS]) {
     const b = bodyInfo(body, ms, site, frame);
     const q = vecAzAlt(b.az, b.alt);
@@ -418,6 +384,7 @@ function draw(ctx, v, P) {
     const r = Math.max(body === 'Moon' || body === 'Sun' ? 7 : 4, ((b.diam / 3600) * pxDeg) / 2);
     ctx.fillStyle = P.ink1;
     ctx.strokeStyle = P.ink1;
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.arc(s[0], s[1], r, 0, 6.2832);
     if (body === 'Moon') {
@@ -435,10 +402,75 @@ function draw(ctx, v, P) {
       ctx.arc(s[0], s[1], 2, 0, 6.2832);
       ctx.fill();
     } else ctx.fill();
-    ctx.textAlign = 'left';
-    label(body, s[0] + r + 4, s[1], P.ink1, '600 13px system-ui, sans-serif');
+    labels.push({ obstacle: true, box: [s[0] - r, s[1] - r, s[0] + r, s[1] + r] });
+    labels.push({ text: body, x: s[0], y: s[1], prio: 100, color: P.ink1, font: F13B, h: 15, alts: objAlts(Math.min(r, 40)) });
     hits.push({ x: s[0], y: s[1], r, key: body === 'Moon' ? 'moon' : body === 'Sun' ? 'sun' : `planet:${body}`, prio: 9 });
   }
+
+  // Compass letters just below the horizon (drawn over the ground; labels keep clear of them).
+  const compass = [];
+  ctx.font = F14B;
+  for (let az = 0; az < 360; az += 45) {
+    const q = vecAzAlt(az, -1.5);
+    if (dot(q, c) < minDot) continue;
+    const s = project(q);
+    if (!on(s[0], s[1])) continue;
+    const t = compass8(az), x = s[0], y = clamp(s[1] + 10, 12, h - 12);
+    const tw = ctx.measureText(t).width;
+    compass.push([t, x, y]);
+    labels.push({ obstacle: true, box: [x - tw / 2 - 3, y - 10, x + tw / 2 + 3, y + 10] });
+  }
+
+  // Labels, most important first, without overlaps.
+  const measure = (t, f) => {
+    const key = `${f}|${t}`;
+    let wd = widths.get(key);
+    if (wd == null) {
+      ctx.font = f;
+      wd = ctx.measureText(t).width;
+      if (widths.size > 4000) widths.clear();
+      widths.set(key, wd);
+    }
+    return wd;
+  };
+  for (const l of placeLabels(labels, measure)) {
+    ctx.font = l.font;
+    ctx.fillStyle = l.color;
+    ctx.textAlign = l.align;
+    ctx.fillText(l.text, l.x, l.y);
+  }
+
+  // The ground: a dark fill over everything below the horizon, so what is there looks dimmed.
+  const g = groundShape(p, H);
+  if (g.all || g.loops.length) {
+    ctx.save();
+    ctx.globalAlpha = P.day ? 0.5 : 0.72;
+    ctx.fillStyle = P.ground;
+    ctx.beginPath();
+    if (g.all || g.invert) ctx.rect(0, 0, w, h);
+    if (!g.all) {
+      for (const loop of g.loops) {
+        loop.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+        ctx.closePath();
+      }
+    }
+    ctx.fill(g.invert ? 'evenodd' : 'nonzero');
+    ctx.restore();
+  }
+  // Horizon line (yours, when recorded, with the true horizon dashed) and the compass letters.
+  if (hzPts.length || flat > 0) {
+    const pts = [];
+    for (let az = 0; az <= 360; az += 2) pts.push(vecAzAlt(az, 0));
+    strokeRuns(pts, P.ink4, 1, [3, 5]);
+  }
+  const hz = [];
+  for (let az = 0; az <= 360; az += 1) hz.push(vecAzAlt(az, H(az)));
+  strokeRuns(hz, P.ink3, 1.5);
+  ctx.font = F14B;
+  ctx.textAlign = 'center';
+  ctx.fillStyle = P.ink2;
+  for (const [t, x, y] of compass) ctx.fillText(t, x, y);
+  ctx.textAlign = 'left';
 
   // Highlighted object.
   if (v.highlight && cat) {
@@ -465,15 +497,16 @@ function draw(ctx, v, P) {
       const s = project(q);
       ctx.strokeStyle = P.red;
       ctx.lineWidth = 2;
-      const a = 12, g = 5;
+      const a = 12, gap = 5;
       ctx.beginPath();
       for (const [dx, dy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-        ctx.moveTo(s[0] + dx * g, s[1] + dy * a);
+        ctx.moveTo(s[0] + dx * gap, s[1] + dy * a);
         ctx.lineTo(s[0] + dx * a, s[1] + dy * a);
-        ctx.lineTo(s[0] + dx * a, s[1] + dy * g);
+        ctx.lineTo(s[0] + dx * a, s[1] + dy * gap);
       }
       ctx.stroke();
       ctx.fillStyle = P.red;
+      ctx.font = F13B;
       ctx.textAlign = 'left';
       ctx.fillText(mt.target.name || 'target', s[0] + 16, s[1] - 14);
     }

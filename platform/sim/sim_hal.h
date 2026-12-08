@@ -45,7 +45,7 @@ class SimHal : public app::Hal {
   void reboot() override;
   void wifiApply(const app::WifiConfig& cfg) override;
   app::WifiStatus wifiStatus() override;
-  std::vector<app::WifiNetwork> wifiScan() override;
+  std::vector<app::WifiNetwork> wifiScan(bool start, bool& scanning) override;
   bool ntpTime(int64_t& unixUs) override;
   app::SysInfo sysInfo() override;
 
@@ -81,6 +81,8 @@ class SimHal : public app::Hal {
   bool otaOpen_ = false;
   size_t otaExpected_ = 0, otaBytes_ = 0;
   app::WifiConfig wifi_;
+  int64_t scanStartUs_ = -1;
+  bool scanned_ = false;
 };
 
 // Runs the app with a manual clock: motion 500 Hz, planner 20 Hz, aux 10 Hz.

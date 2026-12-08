@@ -6,7 +6,7 @@ import { useStore, toast } from './store.js';
 import { call } from './conn.js';
 import { Action, Field, Steps, Toggle } from './kit.js';
 import { go, replace } from './router.js';
-import { saveSettings, refreshSettings } from './data.js';
+import { saveSettings, refreshSettings, scanWifi } from './data.js';
 import { SiteEditor } from './settings.js';
 import { fmtDeg, fmtTemp } from '../lib/format.js';
 import { wrap180 as wrap } from '../lib/vec.js';
@@ -81,8 +81,10 @@ function Wifi({ i }) {
     <h1>Home WiFi (optional)</h1>
     <p class="lead">At home the telescope can join your WiFi, so you can use it from the house and it gets the time from the internet. In the field it always makes its own hotspot.</p>
     ${sta.length > 0 && html`<p class="soft">Saved: ${sta.map((n) => n.ssid).join(', ')}</p>`}
-    <${Action} busyText="Scanning…" onClick=${async () => setScan(await call('wifi.scan', {}, { timeout: 15000 }))}>Look for networks</${Action}>
-    ${scan && html`<div class="chips" style="flex-wrap:wrap">${scan.map((n) => html`<button class="chip" aria-pressed=${String(ssid === n.ssid)} onClick=${() => setSsid(n.ssid)}>${n.ssid}</button>`)}</div>`}
+    <${Action} busyText="Scanning…" onClick=${async () => setScan(await scanWifi(setScan))}>Look for networks</${Action}>
+    ${scan && (scan.length
+      ? html`<div class="chips" style="flex-wrap:wrap">${scan.map((n) => html`<button class="chip" aria-pressed=${String(ssid === n.ssid)} onClick=${() => setSsid(n.ssid)}>${n.ssid}</button>`)}</div>`
+      : html`<p class="small muted">No networks found. Type the name below, or try again closer to the router.</p>`)}
     <${Field} type="text" label="Network name" value=${ssid} onCommit=${setSsid} />
     <${Field} type="password" label="Password" value=${pass} onCommit=${setPass} autocomplete="new-password" />
     <${Action} disabled=${!ssid} onClick=${async () => { await saveSettings({ wifi: { sta: [...sta.filter((n) => n.ssid !== ssid), { ssid, pass }].slice(-3) } }); toast('Home WiFi saved'); }}>Save this network</${Action}>

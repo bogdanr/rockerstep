@@ -17,7 +17,8 @@ class Network {
   // Applies (and on the first call starts) the configuration.
   virtual void apply(const app::WifiConfig& cfg) = 0;
   virtual app::WifiStatus status() = 0;
-  virtual std::vector<app::WifiNetwork> scan() = 0;
+  // See app::Hal::wifiScan: returns the last results at once; start = begin a background scan.
+  virtual std::vector<app::WifiNetwork> scan(bool start, bool& scanning) = 0;
   virtual bool ntpTime(int64_t& unixUs) = 0;
   // Hotspot address answered by the captive-portal DNS (host byte order); 0 = no captive DNS.
   virtual uint32_t captiveIpv4() const = 0;

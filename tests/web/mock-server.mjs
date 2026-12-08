@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const { makeFrame, frameAltAz, frameRaDec } = await import(path.join(ROOT, 'web/src/lib/coords.js'));
 const V = await import(path.join(ROOT, 'web/src/lib/vec.js'));
+const { bodyInfo } = await import(path.join(ROOT, 'web/src/lib/sky.js'));
 
 const args = process.argv.slice(2);
 const opt = (name, def) => {
@@ -28,9 +29,10 @@ const opt = (name, def) => {
 const flag = (name) => args.includes(`--${name}`);
 const PORT = Number(opt('port', 8080));
 const WEB = path.resolve(ROOT, opt('web', 'web'));
-const CLOCK_OFFSET = opt('at') ? Date.parse(opt('at')) - Date.now() : 0;
+// The telescope's clock: --at to start with, then whatever time.set says (like the firmware).
+let clockOffset = opt('at') ? Date.parse(opt('at')) - Date.now() : 0;
 const QUIET = flag('quiet');
-const now = () => Date.now() + CLOCK_OFFSET;
+const now = () => Date.now() + clockOffset;
 const log = (...a) => QUIET || console.log(new Date(now()).toISOString().slice(11, 19), ...a);
 
 // ---------------------------------------------------------------- settings (docs/api.md section 7)
@@ -221,11 +223,33 @@ function handTick(dt) {
   }
 }
 
+// Sun safety: no GoTo within 15° of the Sun while it is up (above -2°); tracking stops within 10°.
+const SUN_AVOID = 15, SUN_STOP = 10;
+const NEAR_SUN = 'That is too close to the Sun. Sunlight through the telescope blinds instantly and can start a fire.';
+function sunDistance(ra, dec, t = now()) {
+  const sun = bodyInfo('Sun', t, site());
+  return sun.alt < -2 ? 180 : V.sepRaDec(sun.ra, sun.dec, ra, dec);
+}
+function addAlert(code, text, level, ms) {
+  M.alerts = M.alerts.filter((a) => a.code !== code);
+  M.alerts.push({ code, text, level, until: ms ? Date.now() + ms : 0 }); // expires on the real clock
+}
+
 const SPEEDS = () => settings.mount.jog.map((x, i) => (x ? x / 240 : i === 3 ? 4 : 0.1));
-let lastTick = now();
+let lastTick = Date.now();
+let lastSunCheck = 0;
 function tick() {
-  const t = now(), dt = (t - lastTick) / 1000;
-  lastTick = t;
+  const t = now(), dt = (Date.now() - lastTick) / 1000;
+  lastTick = Date.now();
+  // Sun safety (as the firmware): stop a GoTo or tracking whose target comes within 10° of the Sun.
+  if (M.timeValid && M.target && (M.state === 'slewing' || M.state === 'tracking') && Date.now() - lastSunCheck >= 1000) {
+    lastSunCheck = Date.now();
+    if (sunDistance(M.target.raJ, M.target.decJ, t) < SUN_STOP) {
+      M.state = 'idle';
+      M.tracking = false;
+      addAlert('SUN', 'Stopped: the target is getting close to the Sun. Never look through the telescope near the Sun.', 2, 120000);
+    }
+  }
   if (M.jog[0] || M.jog[1]) {
     if (t > M.jogUntil) {
       M.jog = [0, 0];
@@ -320,7 +344,7 @@ function stateMsg() {
   const delta = E.mirror - E.air;
   const dew = dewPoint(E.air, E.rh);
   const pw = power();
-  const alerts = M.alerts.filter((a) => !a.until || a.until > t).map(({ code, text, level }) => ({ code, text, level }));
+  const alerts = M.alerts.filter((a) => !a.until || a.until > Date.now()).map(({ code, text, level }) => ({ code, text, level }));
   M.slip.forEach((s, i) => s && alerts.push({ code: `SLIP_${i ? 'ALT' : 'AZ'}`, text: `${i ? 'Altitude' : 'Azimuth'} drive is slipping or loose. Tighten it and tap Drives on, or keep pushing by hand.`, level: 1 }));
   if (pw.level === 2) alerts.push({ code: 'BATTERY_CRITICAL', text: 'Battery almost empty: park the telescope now. Heater and fan are off.', level: 2 });
   else if (pw.level === 1) alerts.push({ code: 'BATTERY_LOW', text: 'Battery low.', level: 1 });
@@ -331,7 +355,7 @@ function stateMsg() {
     t: 'state', seq: ++seq, utc: M.timeValid ? t : null, time: { valid: M.timeValid, src: M.timeSrc, tz: settings.site.tz },
     mount: {
       state: M.state, tracking: M.tracking, aligned: al, parked: M.state === 'parked', slewing: M.state === 'slewing' || M.state === 'parking',
-      speed: M.speed, rate: M.rate, guiding: false, ra, dec, raJ: ra, decJ: dec, az, alt, lst: 0, axes, target,
+      speed: M.speed, rate: M.rate, guiding: false, ra, dec, raJ: ra, decJ: dec, az, alt, lst: Math.round(frameNow(t).lst * 1e4) / 1e4, axes, target,
     },
     align: { aligned: al, points: A.points.length, rms: Math.round(A.rms * 100) / 100, sameSpot: A.haveSaved, calibrated: A.mech },
     env: { mirror: r1(E.mirror), air: r1(E.air), rh: Math.round(E.rh), dew: r1(dew), delta: r1(delta), fan: E.fan, fanMode: settings.thermal.fanMode,
@@ -355,7 +379,8 @@ const need = (cond, code, text) => {
   if (!cond) throw new RpcError(code, text);
 };
 function alignStatus() {
-  const list = A.points.map((p) => ({ id: p.id, name: p.name, t: p.t, ra: p.ra, dec: p.dec, pmra: 0, pmdec: 0, tAz: 0, tAlt: 0, enabled: true, resAz: p.resAz || 0, resAlt: p.resAlt || 0 }));
+  // tAz/tAlt: the encoder angles when the star was centred, degrees.
+  const list = A.points.map((p) => ({ id: p.id, name: p.name, t: p.t, ra: p.ra, dec: p.dec, pmra: p.pmra || 0, pmdec: p.pmdec || 0, tAz: p.mAz, tAlt: p.mAlt, enabled: true, resAz: p.resAz || 0, resAlt: p.resAlt || 0 }));
   return {
     aligned: aligned(), points: A.points.length, rms: A.rms, sameSpotAvailable: A.haveSaved, calibrated: A.mech, tilt: A.tilt || 0,
     list, mech: { IE: 0, CA: 0, NPAE: 0, ACEC: 0, ACES: 0, AC2C: 0, AC2S: 0, ECEC: 0, ECES: 0 },
@@ -363,6 +388,7 @@ function alignStatus() {
   };
 }
 let motorTest = null;
+const SCAN = { since: 0, done: false, list: [{ ssid: 'Home', rssi: -55, secure: true }, { ssid: 'Neighbour 5G', rssi: -78, secure: true }, { ssid: 'Neighbour 5G', rssi: -88, secure: true }, { ssid: '', rssi: -70, secure: true }, { ssid: 'Cafe', rssi: -84, secure: false }] };
 const ERR = {
   NOT_ALIGNED: 'Align on a star first.', PARKED: 'The telescope is parked. Unpark it first.', BELOW_HORIZON: 'That object is below your horizon limit.',
   NO_TIME: 'The date and time are not set yet. Open the app on your phone, or set them from your planetarium app.',
@@ -372,6 +398,7 @@ function rpc(m, a, client) {
   switch (m) {
     case 'time.set':
       need(isFinite(a.utcMs), 'BAD_PARAM', 'utcMs is required');
+      clockOffset = a.utcMs - Date.now();
       M.timeValid = true;
       M.timeSrc = 'phone';
       if (isFinite(a.tzMin)) settings.site.tz = a.tzMin;
@@ -384,17 +411,25 @@ function rpc(m, a, client) {
       need(isFinite(a.ra) && isFinite(a.dec), 'BAD_PARAM', 'ra and dec (degrees) are required');
       need(aligned(), 'NOT_ALIGNED', ERR.NOT_ALIGNED);
       const h = frameAltAz(frameNow(), a.ra, a.dec);
-      M.target = { raJ: a.ra, decJ: a.dec, name: a.name || '' };
       if (m === 'mount.target') {
+        M.target = { raJ: a.ra, decJ: a.dec, name: a.name || '' };
         if (a.radar) M.radar = true;
         return {};
       }
-      need(h.alt > settings.mount.horizonAlt, 'BELOW_HORIZON', ERR.BELOW_HORIZON);
+      need(M.state !== 'parked', 'PARKED', ERR.PARKED);
       need(!M.free.some(Boolean), 'DRIVE_FREE', 'A drive is disengaged. Tighten it and tap Drives on, or push the scope by hand.');
+      need(h.alt > settings.mount.horizonAlt, 'BELOW_HORIZON', ERR.BELOW_HORIZON);
+      need(sunDistance(a.ra, a.dec) >= SUN_AVOID, 'NEAR_SUN', NEAR_SUN);
+      M.target = { raJ: a.ra, decJ: a.dec, name: a.name || '' };
       M.state = 'slewing';
       return {};
     }
     case 'mount.gotoAltAz':
+      need(a.alt >= settings.mount.horizonAlt, 'BELOW_HORIZON', ERR.BELOW_HORIZON);
+      if (M.timeValid) {
+        const rd = frameRaDec(frameNow(), a.az, a.alt);
+        need(sunDistance(rd.ra, rd.dec) >= SUN_AVOID, 'NEAR_SUN', NEAR_SUN);
+      }
       M.target = null;
       M.mAz = a.az;
       M.mAlt = a.alt;
@@ -451,7 +486,7 @@ function rpc(m, a, client) {
         ({ mAz, mAlt, t } = c);
       }
       const h = frameAltAz(frameNow(t), a.ra, a.dec);
-      const p = { id: A.nextId++, name: a.name || '', t, ra: a.ra, dec: a.dec, az: h.az, alt: h.alt, mAz, mAlt };
+      const p = { id: A.nextId++, name: a.name || '', t, ra: a.ra, dec: a.dec, pmra: a.pmra || 0, pmdec: a.pmdec || 0, az: h.az, alt: h.alt, mAz, mAlt };
       A.points = A.points.filter((q) => V.sepAzAlt(q.mAz, q.mAlt, mAz, mAlt) > 1);
       A.points.push(p);
       fitModel();
@@ -470,7 +505,8 @@ function rpc(m, a, client) {
     case 'align.status': return alignStatus();
     case 'calib.add': {
       need(aligned(), 'NOT_ALIGNED', ERR.NOT_ALIGNED);
-      const p = { id: A.nextId++, name: a.name || '', t: now(), ra: a.ra, dec: a.dec, pmra: 0, pmdec: 0, tAz: 0, tAlt: 0, enabled: true, resAz: 0, resAlt: 0 };
+      need(isFinite(a.ra) && isFinite(a.dec), 'BAD_PARAM', 'ra and dec (degrees) are required');
+      const p = { id: A.nextId++, name: a.name || '', t: now(), ra: a.ra, dec: a.dec, pmra: a.pmra || 0, pmdec: a.pmdec || 0, tAz: M.mAz, tAlt: M.mAlt, enabled: true, resAz: 0, resAlt: 0 };
       A.calib.push(p);
       return { ...alignStatus(), id: p.id };
     }
@@ -550,7 +586,16 @@ function rpc(m, a, client) {
     case 'leds.radar': M.radar = !!a.on; return {};
     case 'leds.test': M.ledTestUntil = now() + (a.seconds || 10) * 1000; return {};
     case 'wifi.status': return { mode: 'ap+sta', apOn: true, apSsid: settings.wifi.apSsid, apIp: '192.168.4.1', apClients: 1, staConnected: true, staSsid: 'Home', staIp: '192.168.0.57', staRssi: -58 };
-    case 'wifi.scan': return [{ ssid: 'Home', rssi: -55, secure: true }, { ssid: 'Neighbour 5G', rssi: -78, secure: true }, { ssid: 'Cafe', rssi: -84, secure: false }];
+    case 'wifi.scan': {
+      // Background scan like the firmware: start one (default), results ~1.5 s later; replies at once.
+      const t = Date.now();
+      if (SCAN.since && t - SCAN.since >= 1500) {
+        SCAN.since = 0;
+        SCAN.done = true;
+      }
+      if (a.start !== false && !SCAN.since) SCAN.since = t;
+      return { networks: SCAN.done ? SCAN.list : [], scanning: !!SCAN.since };
+    }
     case 'system.info': return { fw: FW.version, build: FW.build, idf: 'mock', chip: 'mock', reset: 'power-on', uptime: process.uptime(), heapFree: 123456, simulator: true };
     case 'system.reboot': setTimeout(restart, 500); return {};
     case 'system.factoryReset': need(a.confirm === true, 'BAD_PARAM', 'confirm must be true'); settings = defaults(); settings.setupDone = false; users.clear(); setTimeout(restart, 500); return {};
@@ -558,7 +603,7 @@ function rpc(m, a, client) {
       encoders: [0, 1].map((i) => ({ ok: true, raw: i ? M.mAlt : M.mAz, angle: i ? M.mAlt : M.mAz, reads: 123456, crcErrors: 0, badStatus: 0, flags: '' })),
       drivers: [0, 1].map((i) => ({ address: [1, 3][i], runMa: settings.axes[i].runMa, holdMa: settings.axes[i].holdMa, slewMa: settings.axes[i].slewMa, vsense: true, microsteps: settings.axes[i].microsteps, stepsPerDeg: settings.axes[i].stepsPerDeg })),
       driversConfigured: true, sensors: { mirrorC: E.mirror, mirrorRawC: E.mirror, airC: E.air, rh: E.rh, airError: '', batteryV: E.volts },
-      sys: { fw: FW.version, build: FW.build, idf: 'mock', chip: 'mock', reset: 'power-on', heapFree: 123456, heapMin: 100000, heapLargest: 60000, uptime: process.uptime(), simulator: true },
+      sys: { fw: FW.version, build: FW.build, idf: 'mock', chip: 'mock', reset: 'power-on', heapFree: 123456, heapMin: 100000, heapLargest: 60000, uptime: process.uptime(), simulator: true, partition: 'ota_0', otaPendingVerify: false },
       net: { mode: 'ap+sta', apSsid: settings.wifi.apSsid, apIp: '192.168.4.1', apClients: 1, staConnected: true, staSsid: 'Home', staIp: '192.168.0.57', staRssi: -58 },
     };
     case 'diag.log': return logLines.join('\n');
@@ -804,8 +849,7 @@ function onMessage(client, text) {
   } catch (e) {
     reply = { t: 'res', id, ok: false, code: e.code || 'ERROR', text: e.message };
   }
-  const delay = m === 'wifi.scan' ? 1500 : 0;
-  setTimeout(() => sendText(client, JSON.stringify(reply)), delay);
+  sendText(client, JSON.stringify(reply));
 }
 
 setInterval(() => {
@@ -825,4 +869,4 @@ function restart() {
   A.R = null;
 }
 
-server.listen(PORT, () => log(`mock telescope on http://localhost:${PORT}/ serving ${path.relative(ROOT, WEB) || '.'}${CLOCK_OFFSET ? ` (clock ${new Date(now()).toISOString()})` : ''}`));
+server.listen(PORT, () => log(`mock telescope on http://localhost:${PORT}/ serving ${path.relative(ROOT, WEB) || '.'}${clockOffset ? ` (clock ${new Date(now()).toISOString()})` : ''}`));

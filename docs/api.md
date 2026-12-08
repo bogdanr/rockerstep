@@ -126,7 +126,7 @@ Encoder direction: the user moves the scope up / clockwise and the app checks th
 | Method | Result |
 |---|---|
 | `wifi.status` | `{mode, apOn, apSsid, apIp, apClients, staConnected, staSsid, staIp, staRssi}` |
-| `wifi.scan` | `[{ssid, rssi, secure}]` (takes ~3 s) |
+| `wifi.scan` | args `start`? (default true). Returns at once: `{networks:[{ssid, rssi, secure}], scanning}` with the last results; `start` begins a background scan (~3 s). Call again with `start:false` about once a second while `scanning` is true |
 | `system.info` | `{fw, build, idf, chip, reset, uptime, heapFree, simulator}` |
 | `system.reboot` | |
 | `system.factoryReset` | `confirm: true` |

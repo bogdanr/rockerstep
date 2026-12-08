@@ -52,6 +52,7 @@ bool Alignment::capture(int64_t utcUs, Capture& out) {
 
 void Alignment::refitLocked() {
   model::PointingModel pm = mount_.pointingModel();
+  pm.haveSync = false;
   pm.mech = mech_;
   bool any = false;
   for (const auto& p : session_)
@@ -87,10 +88,32 @@ void Alignment::refitLocked() {
     pm.mech = mech_;
     model::fitRotation(mount_.site(), pm, session_);
   }
-  mount_.setModel(pm);
+  // "Same spot" keeps the least-squares fit; it is the best guess for the whole sky next time.
   savedR_ = pm.R;
   savedMech_ = pm.mech;
   haveSavedR_ = true;
+  // On top of the fit, a local correction makes the model exact at the newest point (the last sync) and
+  // fades out within 30 degrees: the object just centred reads back exactly (planetarium apps, plate
+  // solvers) and GoTos near it land in the middle of the field, while the rest of the sky keeps the
+  // least-squares fit. Skipped for an implausibly large residual (a misidentified star is better seen
+  // in the point list).
+  const model::AlignPoint* last = nullptr;
+  for (const auto& p : session_)
+    if (p.enabled && (!last || p.id > last->id)) last = &p;
+  if (last) {
+    double A, E;
+    model::encoderToMount(pm.mech, last->tAz, last->tAlt, A, E);
+    Vec3 hm = pm.R * vecFromAngles(A, E);
+    Vec3 ht = model::observedVector(mount_.site(), last->unixUs, last->raJ, last->decJ, last->pmra, last->pmdec);
+    double ang = angleBetween(hm, ht);
+    Vec3 axis = hm.cross(ht);
+    if (ang > 1e-9 && ang < 5.0 * kDeg && axis.norm() > 1e-12) {
+      pm.haveSync = true;
+      pm.syncH = hm;
+      pm.syncRot = axis.normalized() * ang;
+    }
+  }
+  mount_.setModel(pm);
   dirty_ = true;
 }
 
@@ -145,6 +168,7 @@ void Alignment::clearSession() {
   pm.aligned = false;
   pm.points = 0;
   pm.rms = 0;
+  pm.haveSync = false;
   pm.mech = mech_;
   mount_.setModel(pm);
 }
@@ -160,6 +184,7 @@ bool Alignment::sameSpot() {
   session_.clear();
   model::PointingModel pm = mount_.pointingModel();
   pm.R = savedR_;
+  pm.haveSync = false;
   pm.mech = mech_.isZero() ? savedMech_ : mech_;
   pm.aligned = true;
   pm.points = 0;
@@ -206,6 +231,7 @@ void Alignment::calibClear() {
 model::CalibrationResult Alignment::calibFit(bool apply) {
   std::lock_guard<std::mutex> lk(mu_);
   model::PointingModel pm = mount_.pointingModel();
+  pm.haveSync = false;  // the old sync correction belongs to the old terms
   pm.mech = mech_;
   std::vector<model::AlignPoint> pts = calib_;
   model::CalibrationResult res = model::fitCalibration(mount_.site(), pm, pts);
@@ -333,6 +359,7 @@ void Alignment::loadJson(const json::Value& j) {
   pm.mech = mech_;
   if (haveSavedR_) pm.R = savedR_;  // a good starting tilt for a 1-star alignment
   pm.aligned = false;
+  pm.haveSync = false;
   mount_.setModel(pm);
 }
 

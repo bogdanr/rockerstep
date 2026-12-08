@@ -88,6 +88,9 @@ astro::Site Mount::site() const {
 void Mount::setModel(const model::PointingModel& pm) {
   std::lock_guard<std::mutex> lk(mu_);
   pm_ = pm;
+  // The new model puts the tracked object at slightly different axis angles. The scope stays where it
+  // is (the user may just have centred something and synced) and tracks from the current position.
+  if (state_ == MountState::Tracking && gotoKind_ == GotoKind::Sky && haveSky_) retargetCurrentLocked(lastPlannerUs_);
 }
 
 model::PointingModel Mount::pointingModel() const {
@@ -538,6 +541,19 @@ void Mount::computeRefsLocked(int64_t nowUs, const astro::Frame* f, const AxisSt
   }
   switch (state_) {
     case MountState::Idle:
+      // After an alt/az GoTo: keep converging on the goal (arrival is declared within arriveTol).
+      if (gotoKind_ == GotoKind::Encoder) {
+        if (axisForcedFree(0) || axisForcedFree(1)) {
+          gotoKind_ = GotoKind::None;
+          break;
+        }
+        for (int i = 0; i < 2; i++) {
+          refs_[i].mode = AxisMode::Track;
+          refs_[i].pos = encGoal_[i];
+          refs_[i].rate = 0;
+        }
+      }
+      break;
     case MountState::Parked:
       break;
     case MountState::Jogging: {
@@ -616,8 +632,8 @@ void Mount::computeRefsLocked(int64_t nowUs, const astro::Frame* f, const AxisSt
             } else if (gotoKind_ == GotoKind::Sky && tracking_) {
               state_ = MountState::Tracking;
             } else {
-              state_ = MountState::Idle;
-              gotoKind_ = GotoKind::None;
+              state_ = MountState::Idle;  // an encoder goal stays held (see the Idle case)
+              if (gotoKind_ != GotoKind::Encoder) gotoKind_ = GotoKind::None;
             }
           }
         } else {
@@ -680,6 +696,8 @@ void Mount::plannerTick(int64_t nowUs) {
     } else if (state_ == MountState::Jogging) {
       jogAz_ = jogAlt_ = 0;
       state_ = MountState::Idle;
+    } else if (state_ == MountState::Idle) {
+      gotoKind_ = GotoKind::None;  // stop holding an alt/az goal: the scope never fights a push
     }
   }
 

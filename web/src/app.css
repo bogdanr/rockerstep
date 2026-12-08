@@ -22,6 +22,7 @@
   --caution: var(--ink-1);
   --good: var(--ink-2);
   --sky-chart-bg: #000;
+  --chart-ground: rgb(calc(52 * var(--dim)) 0 0);
   color-scheme: dark;
 }
 
@@ -43,6 +44,7 @@
   --caution: #8a5600;
   --good: #2d6a2d;
   --sky-chart-bg: #f8f6f0;
+  --chart-ground: #a99d86;
   color-scheme: light;
 }
 
@@ -94,7 +96,7 @@ a { color: var(--red); }
 .alerts { display: flex; flex-direction: column; gap: 1px; }
 .alert { display: flex; align-items: center; gap: 10px; padding: 8px 12px; font-size: 14px; border-bottom: 1px solid var(--rule-2); }
 .alert p { flex: 1; }
-.alert.l2 { background: var(--red-fill); color: var(--on-red); font-weight: 600; }
+.alert.l2 { background: var(--red-fill); color: var(--on-red); font-weight: 600; position: relative; z-index: 50; }
 .alert.l1 { background: var(--raise-2); }
 .alert.l0 { color: var(--ink-2); }
 .alert .x { background: none; border: 0; padding: 6px; color: inherit; opacity: 0.8; cursor: pointer; }
@@ -141,6 +143,7 @@ a { color: var(--red); }
 .btn[disabled] { color: var(--ink-4); border-color: var(--rule-2); cursor: default; }
 .btn.primary { background: var(--red-fill); border-color: var(--red-fill); color: var(--on-red); }
 .btn.primary[disabled] { background: var(--raise-2); border-color: var(--rule-2); color: var(--ink-4); }
+.btn.primary.info[disabled] { color: var(--ink-2); font-size: 16px; }
 .btn.quiet { background: none; border-color: transparent; color: var(--ink-2); }
 .btn.big { min-height: 60px; font-size: 18px; border-radius: 12px; }
 .btn.wide { width: 100%; }
@@ -204,6 +207,7 @@ a { color: var(--red); }
 .field > .f-label { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; color: var(--ink-2); margin-bottom: 4px; }
 .field .f-help { font-size: 13px; color: var(--ink-3); margin-top: 4px; }
 .field .f-err { font-size: 13px; color: var(--red); margin-top: 4px; font-weight: 600; }
+.action .f-err { margin-top: 8px; font-size: 15px; font-weight: 600; color: var(--red); }
 .input-wrap { display: flex; align-items: center; border: 1px solid var(--rule-1); border-radius: 10px; background: var(--inset); }
 .input-wrap:focus-within { border-color: var(--red); }
 .input-wrap input, .input-wrap select { flex: 1; min-width: 0; min-height: 46px; padding: 8px 12px; border: 0; background: none; outline: none; font-variant-numeric: tabular-nums; }

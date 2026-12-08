@@ -1,7 +1,7 @@
 // One object model for the card, lists and actions: deep-sky objects, stars, planets, Moon, Sun.
 import { dsoTitle, dsoIds, dsoCommonNames, starObject, findDso } from '../lib/catalog.js';
 import { describeDso, describePlanet, describeStar, typeWords, TYPE_HELP, ratingOf, DOUBLES } from '../lib/describe.js';
-import { bodyInfo, nextRise, nextSet, nextTransitBody } from '../lib/sky.js';
+import { bodyInfo, bodyRaDec, nextRise, nextSet, nextTransitBody } from '../lib/sky.js';
 import { makeFrame, frameAltAz, nextTransit, hourAngleAtAlt, transitAlt, DAY_MS } from '../lib/coords.js';
 import { CON, conName } from '../lib/names.js';
 
@@ -71,6 +71,18 @@ export function positionNow(obj, site, ms = Date.now()) {
   }
   const h = frameAltAz(makeFrame(ms, site.lat, site.lon), obj.ra, obj.dec);
   return { az: h.az, alt: h.alt, ra: obj.ra, dec: obj.dec };
+}
+
+// Its position as a function of time (for searches over the night): ms -> {az, alt}.
+export function positionFn(obj, site) {
+  if (!obj || !site || obj.ra == null) return null;
+  if (obj.body) {
+    return (t) => {
+      const r = bodyRaDec(obj.body, t, site);
+      return frameAltAz(makeFrame(t, site.lat, site.lon), r.ra, r.dec);
+    };
+  }
+  return (t) => frameAltAz(makeFrame(t, site.lat, site.lon), obj.ra, obj.dec);
 }
 
 // Rise, highest point and set within the next day (above `minAlt`, default the horizon).

@@ -7,6 +7,9 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { launch, sleep } from './cdp.mjs';
 import { nightAudit } from './png.mjs';
+import { lib } from './helpers.mjs';
+
+const { bodyInfo } = await lib('sky.js');
 
 const args = process.argv.slice(2);
 const opt = (n, d) => (args.includes(`--${n}`) ? args[args.indexOf(`--${n}`) + 1] : d);
@@ -20,15 +23,42 @@ mkdirSync(OUT, { recursive: true });
 
 const SIZE = { phone: { width: 412, height: 915, dpr: 2.625, mobile: true }, desktop: { width: 1280, height: 800, dpr: 1, mobile: false } };
 
-// [name, hash, setup (async page => void)]
+// Open the chart with a given view (set while another screen is shown: the chart saves its own).
+const chartView = (view) => async (p) => {
+  await p.eval(`sessionStorage.setItem('dob.view', ${JSON.stringify(JSON.stringify(view))})`);
+  await p.goto(`${BASE}#/chart`);
+  await p.waitFor(`document.querySelector('.status') && window.dobSim`, 8000);
+};
+const TREES = [[0, 6], [40, 14], [75, 9], [110, 3], [150, 0], [200, 4], [230, 18], [260, 22], [290, 8], [330, 4]];
+// The SUN alert: GoTo at night where the Sun will be on a spring noon, then move the telescope's clock there.
+const SPRING_NOON = Date.parse('2027-04-01T10:00:00Z');
+async function sunAlert(p) {
+  const sun = bodyInfo('Sun', SPRING_NOON, await p.eval(`dobSim.call('settings.get').then((s) => s.site)`));
+  await p.eval(`dobSim.call('align.sameSpot').catch(() => dobSim.call('align.add', {ra: 279.2346, dec: 38.7837, name: 'Vega'}))
+    .then(() => dobSim.call('mount.drives', {on: true}))
+    .then(() => dobSim.call('mount.goto', {ra: ${sun.ra}, dec: ${sun.dec + 3}, name: 'Sun test'}))
+    .then(() => dobSim.call('time.set', {utcMs: ${SPRING_NOON}, tzMin: 180}))`);
+  await p.waitFor(`(dobSim.store.st.alerts || []).some((a) => a.code === 'SUN')`, 6000);
+}
+
+// [name, hash, setup (async page => void), wait ms, {at: page clock, after: teardown, last: run after
+// all the others (they change the telescope's clock or leave a 2-minute alert)}]
 const SCREENS = [
   ['tonight', '#/find', null, 2500],
   ['search', '#/find', async (p) => p.eval(`(() => { const i = document.querySelector('.search input'); i.value = 'ring'; i.dispatchEvent(new Event('input', {bubbles:true})); })()`), 1500],
   ['card-m13', '#/find?o=dso:NGC 6205', null, 1500],
   ['card-saturn', '#/find?o=planet:Saturn', null, 1200],
+  ['card-canopus', '#/find?o=hip:30438', null, 1200],
   ['lists', '#/find', async (p) => p.click('.chip', 'My list'), 1000],
   ['chart', '#/chart', null, 2500],
   ['chart-zoom', '#/chart?c=dso:NGC 224', null, 2500],
+  ['chart-up', '#/find', chartView({ az: 0, alt: 90, fov: 200 }), 2000],
+  ['chart-level', '#/find', chartView({ az: 200, alt: 0, fov: 60 }), 2000],
+  ['chart-trees', '#/find', async (p) => {
+    await p.eval(`dobSim.call('user.get', {key: 'horizon'}).then((h) => { sessionStorage.setItem('hz.before', JSON.stringify(h)); return dobSim.call('user.set', {key: 'horizon', value: ${JSON.stringify(TREES)}}); })`);
+    await chartView({ az: 200, alt: 25, fov: 120 })(p);
+  }, 2000, { after: (p) => p.eval(`(() => { const h = JSON.parse(sessionStorage.getItem('hz.before') || 'null');
+    return h ? dobSim.call('user.set', {key: 'horizon', value: h}) : dobSim.call('user.delete', {key: 'horizon'}); })()`) }],
   ['pad', '#/find?pad=1', null, 800],
   ['status', '#/find?status=1', null, 800],
   ['align', '#/align', async (p) => p.eval(`dobSim.call('align.clear')`), 1000],
@@ -47,6 +77,10 @@ const SCREENS = [
   ['settings-mount', '#/more/settings/mount', null, 800],
   ['settings-optics', '#/more/settings/optics', null, 800],
   ['settings-site', '#/more/settings/site', null, 800],
+  ['settings-wifi', '#/more/settings/wifi', async (p) => {
+    await p.click('button.btn', 'Scan for networks');
+    await p.waitFor(`document.querySelectorAll('.chips .chip').length > 0 && !document.body.innerText.includes('Scanning…')`, 14000);
+  }, 600],
   ['apps', '#/more/apps', null, 600],
   ['update', '#/more/update', null, 600],
   ['diag', '#/more/diag', null, 1500],
@@ -55,43 +89,70 @@ const SCREENS = [
   ['wizard-encoders', '#/setup/encoders', null, 1200],
   ['wizard-motors', '#/setup/motors', null, 800],
   ['wizard-leds', '#/setup/leds', null, 800],
+  ['card-near-sun', '#/find?o=hip:80763', null, 1500, { at: '2026-12-09T10:00:00Z', last: true }], // Antares at noon
+  ['sun-alert', '#/find?o=dso:NGC 224', sunAlert, 1000, { last: true, after: (p) => p.eval(`dobSim.call('time.set', {utcMs: Date.now(), tzMin: 120}).then(() => dobSim.call('mount.stop'))`) }],
 ];
 
 const browser = await launch({ port: Number(opt('port', 9333)) });
 const report = [];
+async function openPage(size, theme, at) {
+  const page = await browser.newPage({ ...SIZE[size], clockMs: at ? Date.parse(at) : null });
+  await page.goto(BASE);
+  await page.eval(`localStorage.setItem('dob.prefs', JSON.stringify({theme: '${theme}', dim: 0.85})); sessionStorage.setItem('dob.setupLater','1')`);
+  return page;
+}
+async function shoot(page, size, theme, [name, hash, setup, wait, o = {}]) {
+  const before = page.errors.length;
+  await page.eval(`sessionStorage.removeItem('dob.q'); sessionStorage.removeItem('dob.view')`).catch(() => {});
+  await page.goto(`${BASE}${hash}`);
+  await page.waitFor(`document.querySelector('.status') && window.dobSim`, 8000).catch(() => {});
+  await page.waitFor(`document.querySelector('.link-dot:not(.off)')`, 4000).catch(() => {});
+  if (setup) {
+    try {
+      await setup(page);
+    } catch (e) {
+      page.errors.push(`setup ${name}: ${e.message}`);
+    }
+  }
+  await sleep(wait || 800);
+  const file = join(OUT, `${name}-${theme}-${size}.png`);
+  await page.screenshot(file);
+  if (o.after) await o.after(page).catch((e) => page.errors.push(`after ${name}: ${e.message}`));
+  const errs = page.errors.slice(before);
+  // Night mode must not emit green or blue light anywhere on screen.
+  if (theme === 'night') {
+    const a = nightAudit(file);
+    if (a.bad) errs.push(`night mode: ${a.bad} pixels with green/blue light (worst ${a.worst} at ${a.sample.slice(0, 2).join(',')} rgb ${a.sample.slice(2).join(',')})`);
+  }
+  report.push({ name, theme, size, file, errors: errs });
+  if (errs.length) console.log(`${name}/${theme}/${size}: ${errs.length} error(s): ${errs.slice(0, 3).join(' | ')}`);
+}
+const wanted = SCREENS.filter(([name]) => !ONLY || ONLY.includes(name));
 try {
-  for (const size of SIZES) {
-    for (const theme of THEMES) {
-      const page = await browser.newPage({ ...SIZE[size], clockMs: AT ? Date.parse(AT) : null });
-      await page.goto(BASE);
-      await page.eval(`localStorage.setItem('dob.prefs', JSON.stringify({theme: '${theme}', dim: 0.85})); sessionStorage.setItem('dob.setupLater','1')`);
-      for (const [name, hash, setup, wait] of SCREENS) {
-        if (ONLY && !ONLY.includes(name)) continue;
-        const before = page.errors.length;
-        await page.eval(`sessionStorage.removeItem('dob.q'); sessionStorage.removeItem('dob.view')`).catch(() => {});
-        await page.goto(`${BASE}${hash}`);
-        await page.waitFor(`document.querySelector('.status') && window.dobSim`, 8000).catch(() => {});
-        await page.waitFor(`document.querySelector('.link-dot:not(.off)')`, 4000).catch(() => {});
-        if (setup) {
-          try {
-            await setup(page);
-          } catch (e) {
-            page.errors.push(`setup ${name}: ${e.message}`);
-          }
+  // A SUN alert left by an earlier run (the e2e's Sun step) stays up for two minutes: wait it out.
+  const p0 = await openPage(SIZES[0], THEMES[0], AT);
+  await p0.waitFor(`window.dobSim && dobSim.store.st`, 10000).catch(() => {});
+  const sunUp = `(dobSim.store.st.alerts || []).some((a) => a.code === 'SUN')`;
+  if (await p0.eval(sunUp).catch(() => false)) {
+    console.log('waiting for the SUN alert of an earlier run to expire (up to 2 minutes)');
+    await p0.waitFor(`!${sunUp}`, 130000).catch(() => {});
+  }
+  await p0.close();
+  for (const last of [false, true]) {
+    for (const size of SIZES) {
+      for (const theme of THEMES) {
+        const list = wanted.filter((sc) => !!sc[4]?.last === last);
+        if (!list.length) continue;
+        const page = await openPage(size, theme, AT);
+        for (const sc of list) {
+          if (sc[4]?.at) {
+            const other = await openPage(size, theme, sc[4].at);
+            await shoot(other, size, theme, sc);
+            await other.close();
+          } else await shoot(page, size, theme, sc);
         }
-        await sleep(wait || 800);
-        const file = join(OUT, `${name}-${theme}-${size}.png`);
-        await page.screenshot(file);
-        const errs = page.errors.slice(before);
-        // Night mode must not emit green or blue light anywhere on screen.
-        if (theme === 'night') {
-          const a = nightAudit(file);
-          if (a.bad) errs.push(`night mode: ${a.bad} pixels with green/blue light (worst ${a.worst} at ${a.sample.slice(0, 2).join(',')} rgb ${a.sample.slice(2).join(',')})`);
-        }
-        report.push({ name, theme, size, file, errors: errs });
-        if (errs.length) console.log(`${name}/${theme}/${size}: ${errs.length} error(s): ${errs.slice(0, 3).join(' | ')}`);
+        await page.close();
       }
-      await page.close();
     }
   }
 } finally {

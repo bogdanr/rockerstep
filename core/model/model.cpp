@@ -63,8 +63,20 @@ void encoderToMount(const MechTerms& t, double tAz, double tAlt, double& A, doub
   }
 }
 
+double syncWeight(double d) {
+  if (d <= kSyncInner) return 1.0;
+  if (d >= kSyncOuter) return 0.0;
+  return 0.5 * (1.0 + std::cos(kPi * (d - kSyncInner) / (kSyncOuter - kSyncInner)));
+}
+
 void horizonToEncoder(const PointingModel& pm, double az, double altObs, double& tAz, double& tAlt) {
   Vec3 h = vecFromAngles(az, altObs);
+  if (pm.haveSync) {
+    // Undo the local sync correction: find h0 with rot(w(h0) * syncRot) h0 = h (the rotation is small).
+    Vec3 h0 = h;
+    for (int k = 0; k < 4; k++) h0 = rotFromVector(pm.syncRot * -syncWeight(angleBetween(h0, pm.syncH))) * h;
+    h = h0;
+  }
   Vec3 m = pm.R.transposed() * h;
   double A, E;
   anglesFromVec(m, A, E);
@@ -75,6 +87,7 @@ void encoderToHorizon(const PointingModel& pm, double tAz, double tAlt, double& 
   double A, E;
   encoderToMount(pm.mech, tAz, tAlt, A, E);
   Vec3 h = pm.R * vecFromAngles(A, E);
+  if (pm.haveSync) h = rotFromVector(pm.syncRot * syncWeight(angleBetween(h, pm.syncH))) * h;
   anglesFromVec(h, az, altObs);
   az = wrap2Pi(az);
 }

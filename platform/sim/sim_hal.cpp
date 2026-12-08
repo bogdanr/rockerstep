@@ -227,7 +227,16 @@ app::WifiStatus SimHal::wifiStatus() {
   return s;
 }
 
-std::vector<app::WifiNetwork> SimHal::wifiScan() {
+std::vector<app::WifiNetwork> SimHal::wifiScan(bool start, bool& scanning) {
+  int64_t now = monoUs();
+  std::lock_guard<std::mutex> lk(mu_);
+  if (scanStartUs_ >= 0 && now - scanStartUs_ >= 1500000) {
+    scanStartUs_ = -1;
+    scanned_ = true;
+  }
+  if (start && scanStartUs_ < 0) scanStartUs_ = now;
+  scanning = scanStartUs_ >= 0;
+  if (!scanned_) return {};
   return {{"HomeNetwork", -48, true}, {"Neighbour", -77, true}, {"Cafe guest", -85, false}};
 }
 

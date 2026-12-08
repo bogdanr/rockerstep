@@ -25,8 +25,9 @@ src/lib/            pure logic, no DOM (unit-tested with node):
   tonight.js          "Tonight" ranking for a 16-inch: altitude, brightness, Moon, twilight, horizon
   starid.js           2/3-star identification for the no-names alignment (docs/api.md section 6)
   radar.js            push-to radar geometry and words
-  projection.js       sky chart: stereographic alt-az projection, pan/zoom, clipping on the sphere
-  horizon.js          the user's recorded horizon
+  projection.js       sky chart: stereographic alt-az projection, pan/zoom, clipping on the sphere, the ground
+  labels.js           sky chart labels by priority without overlaps (constellation names give way)
+  horizon.js          the user's recorded horizon; when something next clears it
   calib.js            choosing sky-calibration stars spread over the sky
   cities.js           ~200 towns (55 in Romania and Moldova) for setting the location offline
   format.js           RA/Dec, angles, durations, times, "high in the south-west", typed coordinates
@@ -83,8 +84,10 @@ node tests/web/e2e.mjs --url http://localhost:8093/ --at 2026-12-08T19:30:00Z
 
 `screens.mjs` renders every screen in headless Chromium (412x915 and 1280x800, night and day),
 fails on console errors and on any green or blue pixel in night mode. `e2e.mjs` clicks through the
-setup wizard, a two-star alignment, Tonight -> Go -> arrival, the push-to radar, the joystick, a
-settings change and backup/restore. `perf.mjs` measures first paint on a throttled phone profile.
+setup wizard (with the background WiFi scan), a two-star alignment, Tonight -> Go -> arrival, the push-to radar, the joystick, Sun
+safety (the telescope's clock jumps to a spring noon: tracking stops with the SUN alert, GoTo next to
+the Sun is refused with NEAR_SUN), a settings change and backup/restore. `perf.mjs` measures first
+paint on a throttled phone profile. The mock follows `time.set` like the firmware.
 
 Against the simulator (the page sends the phone's time with `time.set`, so `--at` moves the
 simulated sky too):

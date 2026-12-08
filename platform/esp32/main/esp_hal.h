@@ -47,7 +47,7 @@ class EspHal : public app::Hal {
 
   void wifiApply(const app::WifiConfig& cfg) override { net_.apply(cfg); }
   app::WifiStatus wifiStatus() override { return net_.status(); }
-  std::vector<app::WifiNetwork> wifiScan() override { return net_.scan(); }
+  std::vector<app::WifiNetwork> wifiScan(bool start, bool& scanning) override { return net_.scan(start, scanning); }
   bool ntpTime(int64_t& unixUs) override { return net_.ntpTime(unixUs); }
 
   app::SysInfo sysInfo() override;

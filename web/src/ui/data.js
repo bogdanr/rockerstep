@@ -28,6 +28,25 @@ export async function refreshAlign() {
 }
 
 // settings.set with a partial object; updates the store and reports warnings.
+// WiFi networks around the telescope. The scan runs in the background on the telescope: start it,
+// then ask again about once a second while it runs (at most ~12 s), showing what is known so far.
+// Hidden networks are left out, the strongest of the same name is kept, strongest first.
+export async function scanWifi(onUpdate = () => {}) {
+  const tidy = (list) => {
+    const best = new Map();
+    for (const n of list || []) if (n.ssid && !(best.get(n.ssid)?.rssi >= n.rssi)) best.set(n.ssid, n);
+    return [...best.values()].sort((a, b) => b.rssi - a.rssi);
+  };
+  let r = await call('wifi.scan', { start: true });
+  const t0 = Date.now();
+  while (r.scanning && Date.now() - t0 < 12000) {
+    if (r.networks?.length) onUpdate(tidy(r.networks));
+    await new Promise((res) => setTimeout(res, 1000));
+    r = await call('wifi.scan', { start: false });
+  }
+  return tidy(r.networks);
+}
+
 export async function saveSettings(patch) {
   const r = await call('settings.set', patch);
   update({ settings: r.settings });

@@ -445,14 +445,18 @@ RpcResult App::rpc(const std::string& m, const json::Value& a, int clientId) {
     return RpcResult::okv(r);
   }
   if (m == "wifi.scan") {
-    json::Value r = json::Value::array();
-    for (const auto& n : hal_.wifiScan()) {
+    bool scanning = false;
+    json::Value list = json::Value::array();
+    for (const auto& n : hal_.wifiScan(a["start"].asBool(true), scanning)) {
       json::Value o = json::Value::object();
       o.set("ssid", n.ssid);
       o.set("rssi", n.rssi);
       o.set("secure", n.secure);
-      r.push(o);
+      list.push(o);
     }
+    json::Value r = json::Value::object();
+    r.set("networks", list);
+    r.set("scanning", scanning);
     return RpcResult::okv(r);
   }
   if (m == "system.info") {

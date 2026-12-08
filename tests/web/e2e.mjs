@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 // End-to-end click-through in headless Chromium against the mock or the simulator:
 // first-run wizard, two-star alignment (stars put in the eyepiece with sim.pushTo), Tonight ->
-// object -> Go -> arrival, push-to radar, joystick, a settings change, backup and restore.
+// object -> Go -> arrival, push-to radar, joystick, Sun safety, a settings change, backup and restore.
 //
 //   node tests/web/mock-server.mjs --port 8093 --fresh --at 2026-12-08T19:30:00Z &
 //   node tests/web/e2e.mjs --url http://localhost:8093/ --at 2026-12-08T19:30:00Z [--shots dir]
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { launch, sleep } from './cdp.mjs';
+import { lib } from './helpers.mjs';
+
+const { bodyInfo } = await lib('sky.js');
 
 const args = process.argv.slice(2);
 const opt = (n, d) => (args.includes(`--${n}`) ? args[args.indexOf(`--${n}`) + 1] : d);
@@ -86,7 +89,16 @@ try {
   await step('wizard: home WiFi scan, hotspot (skip)', async () => {
     await expectText(/Home WiFi/);
     await clickText('button.btn', 'Look for networks');
-    await expectText(/Neighbour|Home/, 5000);
+    // The scan runs in the background on the telescope: the button stays busy while the app asks
+    // again every second, and the telescope keeps answering other requests meanwhile.
+    await page.waitFor(`document.body.innerText.includes('Scanning…')`, 2000);
+    const t0 = Date.now();
+    await rpc('wifi.status');
+    if (Date.now() - t0 > 1000) throw new Error(`the telescope took ${Date.now() - t0} ms to answer during the scan`);
+    await page.waitFor(`[...document.querySelectorAll('.chips .chip')].some((c) => c.textContent.includes('Neighbour'))`, 14000);
+    const chips = await page.eval(`[...document.querySelectorAll('.chips .chip')].map((c) => c.textContent.trim())`);
+    if (chips.length < 2 || new Set(chips).size !== chips.length || chips.includes('')) throw new Error(`network list: ${JSON.stringify(chips)}`);
+    if (await page.eval(`document.body.innerText.includes('Scanning…')`)) throw new Error('still busy after the list arrived');
     await clickText('.step-foot button', 'Skip');
     await expectText(/hotspot/i);
     await clickText('.step-foot button', 'Skip');
@@ -229,6 +241,32 @@ try {
     const moved = ((after - before + 540) % 360) - 180;
     if (!(moved > 0.5)) throw new Error(`azimuth moved ${moved.toFixed(2)}° (expected > 0.5° to the right)`);
     if (Math.abs(later - after) > 0.05) throw new Error('still moving after release');
+  });
+
+  await step('Sun safety: tracking stops with an alert, GoTo next to the Sun refused', async () => {
+    // The phone keeps its night clock; the telescope's clock jumps to a spring noon, when the Sun
+    // stands where we point now (GoTo is fine at night, then it must stop by itself).
+    const spring = Date.parse('2027-04-01T10:00:00Z');
+    const sun = bodyInfo('Sun', spring, (await rpc('settings.get')).site);
+    await rpc('mount.drives', { on: true });
+    await rpc('mount.goto', { ra: sun.ra, dec: sun.dec + 3, name: 'Sun test' });
+    await rpc('time.set', { utcMs: spring, tzMin: 180 });
+    await page.waitFor(`(dobSim.store.st.alerts || []).some((a) => a.code === 'SUN' && a.level === 2)`, 6000);
+    await expectText(/Stopped: the target is getting close to the Sun/);
+    const mt = await page.eval(`dobSim.store.st.mount`);
+    if (mt.tracking || mt.slewing) throw new Error(`still moving (${mt.state})`);
+    // Go from an object card: up and far from the (set) Sun for the phone, refused by the telescope.
+    await page.eval(`location.hash = '#/find?o=hip:3786'`); // δ Psc, 4° from the spring Sun
+    await clickText('button.btn', 'Go to');
+    await expectText(/too close to the Sun\. Sunlight through the telescope blinds/, 5000);
+    // The alert stays visible above the card.
+    const onTop = await page.eval(`(() => { const a = document.querySelector('.alert.l2'); if (!a) return false;
+      const r = a.getBoundingClientRect(); return a.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })()`);
+    if (!onTop) throw new Error('the Sun alert is hidden behind the card');
+    if (SHOTS) await page.screenshot(join(SHOTS, 'sun-safety.png'));
+    await rpc('time.set', { utcMs: await page.eval('Date.now()'), tzMin: 120 });
+    await page.click('.alert.l2 .x');
+    await page.eval(`history.back()`);
   });
 
   await step('settings change: add an eyepiece and use it', async () => {

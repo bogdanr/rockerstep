@@ -50,7 +50,7 @@ class WifiNet : public Network {
   void begin() override;
   void apply(const app::WifiConfig& cfg) override;
   app::WifiStatus status() override;
-  std::vector<app::WifiNetwork> scan() override;
+  std::vector<app::WifiNetwork> scan(bool start, bool& scanning) override;
   bool ntpTime(int64_t& unixUs) override;
   uint32_t captiveIpv4() const override { return 0xC0A80401u; }  // 192.168.4.1
 
@@ -64,6 +64,8 @@ class WifiNet : public Network {
   void loop();
   void configure(const app::WifiConfig& cfg, bool disconnectSta);
   void pickAndConnect();
+  void collectUserScan();
+  static std::vector<app::WifiNetwork> listFrom(const std::vector<wifi_ap_record_t>& recs);
   void waitLocked(int64_t delayUs);
 
   std::mutex mu_;
@@ -74,7 +76,8 @@ class WifiNet : public Network {
   Sta sta_ = Sta::Off;
   int64_t stateSinceUs_ = 0, nextTryUs_ = 0;
   int failures_ = 0, reconnects_ = 0;
-  bool userScan_ = false;
+  bool userScan_ = false, userScanWanted_ = false;  // a scan for the web interface: running / requested
+  int64_t userScanSinceUs_ = 0;
   bool apOn_ = true;
   int apClients_ = 0;
   std::string staSsid_, staIp_;
@@ -164,23 +167,54 @@ void WifiNet::waitLocked(int64_t delayUs) {
   nextTryUs_ = stateSinceUs_ + delayUs;
 }
 
+std::vector<app::WifiNetwork> WifiNet::listFrom(const std::vector<wifi_ap_record_t>& recs) {
+  std::vector<app::WifiNetwork> out;
+  for (const auto& r : recs) {
+    std::string ssid(reinterpret_cast<const char*>(r.ssid));
+    if (ssid.empty()) continue;
+    bool dup = false;
+    for (auto& o : out) {
+      if (o.ssid == ssid) {
+        o.rssi = std::max(o.rssi, static_cast<int>(r.rssi));
+        dup = true;
+      }
+    }
+    if (!dup) out.push_back({ssid, r.rssi, r.authmode != WIFI_AUTH_OPEN});
+  }
+  std::sort(out.begin(), out.end(), [](const app::WifiNetwork& a, const app::WifiNetwork& b) { return a.rssi > b.rssi; });
+  return out;
+}
+
+void WifiNet::collectUserScan() {
+  uint16_t n = 0;
+  esp_wifi_scan_get_ap_num(&n);
+  n = std::min<uint16_t>(n, 24);
+  std::vector<wifi_ap_record_t> recs(n);
+  if (n) esp_wifi_scan_get_ap_records(&n, recs.data());
+  recs.resize(n);
+  esp_wifi_clear_ap_list();
+  std::lock_guard<std::mutex> lk(mu_);
+  lastScan_ = listFrom(recs);
+  userScan_ = false;
+}
+
 void WifiNet::pickAndConnect() {
   uint16_t n = 0;
   esp_wifi_scan_get_ap_num(&n);
   n = std::min<uint16_t>(n, 24);
   std::vector<wifi_ap_record_t> recs(n);
   if (n) esp_wifi_scan_get_ap_records(&n, recs.data());
+  recs.resize(n);
   esp_wifi_clear_ap_list();
   std::lock_guard<std::mutex> lk(mu_);
   if (sta_ != Sta::Scanning) return;
-  lastScan_.clear();
+  lastScan_ = listFrom(recs);
   const app::WifiConfig::Net* best = nullptr;
   int bestRssi = -1000;
   uint8_t bestChannel = 0;
   for (uint16_t i = 0; i < n; i++) {
     std::string ssid(reinterpret_cast<const char*>(recs[i].ssid));
     if (ssid.empty()) continue;
-    lastScan_.push_back({ssid, recs[i].rssi, recs[i].authmode != WIFI_AUTH_OPEN});
     for (const auto& k : cfg_.sta) {
       if (k.ssid == ssid && recs[i].rssi > bestRssi) {
         best = &k;
@@ -227,12 +261,19 @@ void WifiNet::onEvent(esp_event_base_t base, int32_t id, void* data) {
         break;
       }
       case WIFI_EVENT_SCAN_DONE: {
-        bool mine;
+        bool user, mine;
         {
           std::lock_guard<std::mutex> lk(mu_);
-          mine = !userScan_ && sta_ == Sta::Scanning;
+          user = userScan_;
+          mine = !user && sta_ == Sta::Scanning;
         }
-        if (mine) pickAndConnect();
+        if (user) {
+          collectUserScan();
+        } else if (mine) {
+          pickAndConnect();
+        } else {
+          esp_wifi_clear_ap_list();
+        }
         break;
       }
       case WIFI_EVENT_STA_DISCONNECTED: {
@@ -282,7 +323,7 @@ void WifiNet::onEvent(esp_event_base_t base, int32_t id, void* data) {
 void WifiNet::loop() {
   // Decisions are taken under the lock; WiFi driver calls are made outside it, so the event handler
   // (which also takes the lock) can never wait on us while we wait on the driver.
-  enum class Act { None, Scan, GiveUp, Disconnect, ApOff, ApOn };
+  enum class Act { None, Scan, UserScan, GiveUp, Disconnect, ApOff, ApOn };
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(500));
     Act act = Act::None, apAct = Act::None;
@@ -317,7 +358,15 @@ void WifiNet::loop() {
         if (sta_ == Sta::Connecting || sta_ == Sta::Connected) act = Act::Disconnect;
         sta_ = Sta::Off;
         forceTry_ = false;
-      } else if (!userScan_) {
+      }
+      // A scan for the web interface: when the station is not busy scanning or connecting.
+      if (userScan_ && now - userScanSinceUs_ > 15 * 1000000LL) userScan_ = false;  // lost event
+      if (act == Act::None && userScanWanted_ && !userScan_ && sta_ != Sta::Scanning && sta_ != Sta::Connecting) {
+        userScanWanted_ = false;
+        userScan_ = true;
+        userScanSinceUs_ = now;
+        act = Act::UserScan;
+      } else if (wantSta && !userScan_ && !userScanWanted_) {
         switch (sta_) {
           case Sta::Off:
           case Sta::Waiting:
@@ -352,7 +401,7 @@ void WifiNet::loop() {
         apOn_ = true;
       }
     }
-    if (act == Act::Scan) {
+    if (act == Act::Scan || act == Act::UserScan) {
       wifi_scan_config_t sc = {};
       sc.show_hidden = false;
       sc.scan_type = WIFI_SCAN_TYPE_ACTIVE;
@@ -362,7 +411,8 @@ void WifiNet::loop() {
       if (e != ESP_OK) {
         ESP_LOGW(TAG, "scan: %s", esp_err_to_name(e));
         std::lock_guard<std::mutex> lk(mu_);
-        if (sta_ == Sta::Scanning) waitLocked(10 * 1000000LL);
+        if (act == Act::UserScan) userScan_ = false;
+        else if (sta_ == Sta::Scanning) waitLocked(10 * 1000000LL);
       }
     } else if (act == Act::GiveUp || act == Act::Disconnect) {
       esp_wifi_disconnect();
@@ -407,56 +457,10 @@ app::WifiStatus WifiNet::status() {
   return s;
 }
 
-std::vector<app::WifiNetwork> WifiNet::scan() {
-  // Wait for our own scan or connection attempt to finish (scanning fails while connecting).
-  for (int i = 0; i < 60; i++) {
-    {
-      std::lock_guard<std::mutex> lk(mu_);
-      if (sta_ != Sta::Scanning && sta_ != Sta::Connecting) {
-        userScan_ = true;
-        break;
-      }
-    }
-    vTaskDelay(pdMS_TO_TICKS(250));
-  }
-  std::vector<app::WifiNetwork> out;
-  {
-    std::lock_guard<std::mutex> lk(mu_);
-    if (!userScan_) return lastScan_;
-  }
-  wifi_scan_config_t sc = {};
-  sc.scan_type = WIFI_SCAN_TYPE_ACTIVE;
-  sc.scan_time.active.min = 60;
-  sc.scan_time.active.max = 150;
-  esp_err_t e = esp_wifi_scan_start(&sc, true);
-  if (e == ESP_OK) {
-    uint16_t n = 0;
-    esp_wifi_scan_get_ap_num(&n);
-    n = std::min<uint16_t>(n, 24);
-    std::vector<wifi_ap_record_t> recs(n);
-    if (n) esp_wifi_scan_get_ap_records(&n, recs.data());
-    for (uint16_t i = 0; i < n; i++) {
-      std::string ssid(reinterpret_cast<const char*>(recs[i].ssid));
-      if (ssid.empty()) continue;
-      bool dup = false;
-      for (auto& o : out) {
-        if (o.ssid == ssid) {
-          o.rssi = std::max(o.rssi, static_cast<int>(recs[i].rssi));
-          dup = true;
-        }
-      }
-      if (!dup) out.push_back({ssid, recs[i].rssi, recs[i].authmode != WIFI_AUTH_OPEN});
-    }
-  } else {
-    ESP_LOGW(TAG, "scan: %s", esp_err_to_name(e));
-  }
-  esp_wifi_clear_ap_list();
+std::vector<app::WifiNetwork> WifiNet::scan(bool start, bool& scanning) {
   std::lock_guard<std::mutex> lk(mu_);
-  userScan_ = false;
-  if (e == ESP_OK) {
-    std::sort(out.begin(), out.end(), [](const app::WifiNetwork& a, const app::WifiNetwork& b) { return a.rssi > b.rssi; });
-    lastScan_ = out;
-  }
+  if (start && !userScan_) userScanWanted_ = true;  // the manager task starts it (within 0.5 s)
+  scanning = userScan_ || userScanWanted_;
   return lastScan_;
 }
 
