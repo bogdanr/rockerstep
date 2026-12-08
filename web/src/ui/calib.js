@@ -58,7 +58,7 @@ export function CalibScreen() {
     <${PageTitle} title="Sky calibration" onBack=${() => back(['more'])} />
     ${!running && html`<div class="card">
       <h2>${a?.calibrated ? 'Calibrated' : 'Why calibrate?'}</h2>
-      <p class="soft">Every telescope has small mechanical errors: the tube not exactly square to its axis, the base not perfectly flat, the azimuth disc not perfectly round. Measuring about ${target} stars spread over the sky lets the telescope correct them, so GoTo lands within a few arcminutes everywhere. Do it once on a clear night (20-30 minutes); it is kept for good.</p>
+      <p class="soft">Every telescope has small mechanical errors, like a tube not exactly square to its axis or a base not perfectly flat. Measuring about ${target} stars spread over the sky lets the telescope correct them, so GoTo lands within a few arcminutes everywhere. Once, on a clear night (20-30 minutes); it is kept.</p>
       ${a?.calib?.last && html`<p class="soft">Last fit: errors went from ${fmtArcmin(a.calib.last.rmsBefore)} to <b>${fmtArcmin(a.calib.last.rmsAfter)}</b>.</p>`}
     </div>`}
     ${!live.aligned && html`<div class="warn-box"><b>Align first.</b><p class="soft small">Two or three stars are enough; the calibration builds on it.</p>
@@ -73,14 +73,13 @@ export function CalibScreen() {
     </div>
     ${live.aligned && !running && html`<button class="btn primary big wide" onClick=${() => setRunning(true)}>${points.length ? 'Continue measuring' : 'Start'}</button>`}
     ${running && next && html`<div class="card">
-      <p class="muted small">Next star</p>
       <div class="where"><${SkyDot} az=${next.az} alt=${next.alt} size=${64} />
-        <div class="w-text"><b>${next.name}</b><span>${skyPlace(next.az, next.alt)} · ${fmtMag(next.mag)}</span></div></div>
+        <div class="w-text"><b>Next: ${next.name}</b><span>${skyPlace(next.az, next.alt)} · ${fmtMag(next.mag)}</span></div></div>
       ${!current ? html`<div class="row-btns">
           <${Action} cls="primary" disabled=${live.conn !== 'open'} onClick=${() => goTo(next)}>${live.free ? 'Guide me there' : 'Go there'}</${Action}>
           <button class="btn" onClick=${() => setSkipped([...skipped, next.name])}>Skip this star</button></div>`
         : html`<div class="fields">
-          <p class="soft">${live.slewing ? 'Moving…' : `Centre ${current.name} exactly ${live.free ? 'by hand' : 'with the arrows'}, then tap Done. Use your highest power if you can.`}</p>
+          <p class="soft">${live.slewing ? 'Moving…' : `Centre ${current.name} exactly ${live.free ? 'by hand' : 'with the arrows'}, at your highest power if you can.`}</p>
           ${!live.free && html`<${Pad} small=${true} />`}
           <div class="row-btns">
             <${Action} cls="primary" disabled=${live.slewing} onClick=${record}>Done</${Action}>
@@ -89,7 +88,7 @@ export function CalibScreen() {
     </div>`}
     ${running && !next && html`<div class="empty">No more suitable stars right now. Fit with what you have, or continue later.</div>`}
     ${points.length >= 6 && html`<div class="card">
-      <h3>Fit</h3>
+      <h3>Apply the calibration</h3>
       <p class="small soft">${points.length < target ? `Works from 6 stars; ${target} or more spread all around give the best result.` : 'Enough stars for a good fit.'}</p>
       <${Action} onClick=${() => fit(false)}>Preview the result</${Action}>
       ${preview && html`<p>Errors now <b>${fmtArcmin(preview.rmsBefore)}</b>, after calibration <b>${fmtArcmin(preview.rmsAfter)}</b>.</p>`}

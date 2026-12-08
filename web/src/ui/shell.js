@@ -7,7 +7,7 @@ import { Action, Seg, Slider, KV, Sheet } from './kit.js';
 import { go, openOverlay, closeOverlay } from './router.js';
 import { toggleFullscreen } from './wake.js';
 import { eyepieceOf } from './data.js';
-import { fmtArcmin, fmtTemp, fmtDuration, fmtSigned, fmtDeg, fmtTime } from '../lib/format.js';
+import { fmtArcmin, fmtTemp, fmtDuration, fmtSigned, fmtTime } from '../lib/format.js';
 
 function mountWords(mt, conn) {
   if (conn !== 'open') return conn === 'connecting' ? 'Connecting…' : 'Not connected';
@@ -29,13 +29,13 @@ function mountWords(mt, conn) {
 export function alignWords(a, field) {
   if (!a) return '';
   if (!a.aligned) return 'Not aligned';
-  if (a.points === 0 && a.sameSpot) return 'Aligned (same spot)';
+  if (a.points === 0 && a.sameSpot) return 'Aligned from last time';
   const rms = a.rms;
   if (a.points >= 2 && rms != null && rms > 0) return `Aligned · about ${fmtArcmin(Math.max(rms, 0.5))}`;
   return `Aligned on ${a.points} star${a.points === 1 ? '' : 's'}`;
 }
 
-export function StatusBar() {
+export function StatusBar({ themeToggle = true }) {
   const s = useStore((st) => {
     const mt = st.st?.mount, env = st.st?.env, pw = st.st?.power;
     return {
@@ -45,20 +45,21 @@ export function StatusBar() {
       timeOk: st.st ? st.st.time?.valid : true,
     };
   });
-  const mirror = s.delta == null ? null : Math.abs(s.delta) < 0.6 ? 'ready' : fmtSigned(s.delta, 1, '°');
+  // Only what is not normal gets a cell: a mirror still cooling, dew coming. The battery level is always useful.
+  const cooling = s.delta != null && Math.abs(s.delta) >= 0.6;
+  const dark = s.theme === 'dark';
   return html`<header class="status">
     <button class="status-main" onClick=${() => openOverlay('status')} aria-label="Telescope status">
-      <span class=${'link-dot' + (s.conn === 'open' ? '' : ' off')}></span>
       <span class="status-mount"><b>${s.words}</b><span>${s.conn === 'open' ? (s.timeOk ? s.align : 'Time not set') : 'Reconnecting automatically'}</span></span>
     </button>
     <div class="status-cells">
       ${s.dewRisk && html`<span class="cell caution" title="Dew is likely"><b><${Icon} name="drop" size="18" /></b><span>dew</span></span>`}
-      ${mirror && html`<span class=${'cell' + (mirror !== 'ready' && s.delta > 2 ? ' caution' : '')} title="Mirror temperature above the air; time until it is ready">
-        <b>${mirror}</b><span>${mirror !== 'ready' && s.eta != null && s.eta > 0 ? `mirror, ${s.eta < 90 ? `${s.eta} min` : `${Math.round(s.eta / 60)} h`}` : 'mirror'}</span></span>`}
+      ${cooling && html`<span class=${'cell' + (s.delta > 2 ? ' caution' : '')} title="Mirror warmer than the air; time until it is ready">
+        <b>${fmtSigned(s.delta, 1, '°')}</b><span>${s.eta != null && s.eta > 0 ? `mirror, ${s.eta < 90 ? `${s.eta} min` : `${Math.round(s.eta / 60)} h`}` : 'mirror'}</span></span>`}
       ${s.pct != null && s.src !== 'none' && html`<span class=${'cell' + (s.plevel ? ' caution' : '')}><b>${s.pct}%</b><span>battery</span></span>`}
-      <button class="icon-btn" onClick=${() => setPrefs({ theme: s.theme === 'day' ? 'night' : 'day' })} aria-label=${s.theme === 'day' ? 'Night mode' : 'Day mode'}>
-        <${Icon} name=${s.theme === 'day' ? 'moon' : 'sun'} />
-      </button>
+      ${themeToggle && html`<button class="icon-btn" onClick=${() => setPrefs({ theme: dark ? 'night' : 'dark' })} title=${dark ? 'Red night mode' : 'Dark mode'} aria-label=${dark ? 'Switch to red night mode' : 'Switch to dark mode'}>
+        <${Icon} name="theme" />
+      </button>`}
     </div>
   </header>`;
 }
@@ -83,7 +84,7 @@ export function Alerts() {
     return null;
   };
   return html`<div class="alerts" role="status">
-    ${conn !== 'open' && everOpen && html`<div class="reconnect">Reconnecting… <span class="muted">(${Math.round((Date.now() - since) / 1000)} s)</span> Your settings are safe on the telescope.</div>`}
+    ${conn !== 'open' && everOpen && html`<div class="reconnect">Reconnecting… <span class="muted">(${Math.round((Date.now() - since) / 1000)} s)</span></div>`}
     ${list.map((a) => html`<div key=${a.code} class=${`alert l${a.level}`}>
       <p>${a.text}</p>${action(a)}
       <button class="x" aria-label="Dismiss" onClick=${() => update({ dismissed: { ...store.dismissed, [a.code]: true } })}><${Icon} name="close" size="18" /></button>
@@ -108,19 +109,20 @@ export function Tabs({ tab, moving }) {
 }
 
 export function StatusSheet() {
-  const s = useStore((x) => ({ st: x.st, conn: x.conn, prefs: x.prefs, sys: x.sys, wake: x.wake, settings: x.settings }));
+  const s = useStore((x) => ({ st: x.st, conn: x.conn, prefs: x.prefs, wake: x.wake }));
   const st = s.st || {};
   const mt = st.mount || {}, env = st.env || {}, pw = st.power || {}, al = st.align || {};
   const ep = eyepieceOf(store);
-  const axis = (a, name) => a && [name, a.slip ? 'slipped' : a.userFree ? 'free (push-to)' : a.free ? 'free' : a.ok ? `${fmtDeg(a.enc, 2)}, error ${Math.round(a.err)}″` : 'encoder not responding'];
+  // Drives: only when they are not simply engaged.
+  const axis = (a, name) => a && (a.slip ? [name, 'slipped: tap Drives on in the Scope panel'] : a.userFree ? [name, 'free: push by hand'] : a.free ? [name, 'free'] : !a.ok ? [name, 'angle sensor not answering'] : null);
+  const pct = (x) => `${Math.round(x * 100)}%`;
   return html`<${Sheet} onClose=${() => closeOverlay('status')} label="Status">
     <div class="sheet-head"><h2 class="grow">Telescope</h2>
       <button class="icon-btn" onClick=${() => closeOverlay('status')} aria-label="Close"><${Icon} name="close" /></button></div>
     <div class="card">
       <${KV} rows=${[
-        ['Connection', s.conn.status === 'open' ? `connected${s.sys ? `, firmware ${s.sys.fw}` : ''}` : 'reconnecting…'],
-        ['Time', st.time ? (st.time.valid ? `${fmtTime(st.utc)} (from ${st.time.src})` : 'not set') : '—'],
-        ['Mount', mt.state || '—'],
+        s.conn.status !== 'open' && ['Connection', 'reconnecting…'],
+        ['Time', st.time ? (st.time.valid ? fmtTime(st.utc) : 'not set') : '—'],
         ['Alignment', alignWords(al) || '—'],
         al.aligned && al.points >= 2 && ['Pointing accuracy', `about ${fmtArcmin(Math.max(al.rms, 0.5))} (field ${fmtArcmin(ep.radius * 120)} wide)`],
         axis(mt.axes?.[0], 'Azimuth drive'),
@@ -133,25 +135,25 @@ export function StatusSheet() {
         env.eta != null && env.delta > 0.6 && ['Mirror ready in', `about ${fmtDuration(env.eta)}`],
         ['Air', env.air != null ? `${fmtTemp(env.air)}, ${Math.round(env.rh)}% humidity` : 'no sensor'],
         env.dew != null && ['Dew point', fmtTemp(env.dew)],
-        ['Fan', `${env.fanPaused ? 'paused' : env.fan > 0 ? `${Math.round(env.fan * 100)}%` : 'off'} (${env.fanMode || '—'})${env.fanReason ? `: ${env.fanReason}` : ''}`],
-        ['Dew heater', `${env.heater > 0 ? `${Math.round(env.heater * 100)}%` : 'off'} (${env.heaterMode || '—'})`],
+        ['Fan', env.fanPaused ? 'paused' : env.fan > 0 ? `${pct(env.fan)}${env.fanReason ? `, ${env.fanReason}` : ''}` : 'off'],
+        ['Dew heater', env.heater > 0 ? pct(env.heater) : 'off'],
         ['Battery', pw.v != null ? `${pw.pct}% · ${pw.v.toFixed(1)} V${pw.eta != null ? ` · ${fmtDuration(pw.eta)} left` : ''}` : 'not measured'],
       ]} />
-      <button class="btn small" onClick=${() => { closeOverlay('status'); setTimeout(() => go(['more', 'comfort']), 50); }}>Fan, dew heater and lights</button>
+      <button class="btn small" onClick=${() => { closeOverlay('status'); setTimeout(() => go(['more', 'comfort']), 50); }}>Fan and dew heater</button>
     </div>
     <div class="card">
       <h3>Screen</h3>
-      <${Seg} label="Theme" value=${s.prefs.theme} onChange=${(v) => setPrefs({ theme: v })} options=${[['night', 'Night (red)'], ['day', 'Day']]} />
+      <${Seg} label="Theme" value=${s.prefs.theme} onChange=${(v) => setPrefs({ theme: v })} options=${THEMES} />
       ${s.prefs.theme === 'night' && html`<${Slider} label="Brightness" min=${0.3} max=${1} step=${0.05} value=${s.prefs.dim}
         fmt=${(v) => `${Math.round(v * 100)}%`} onInput=${(v) => setPrefs({ dim: v })} />`}
-      <p class="small muted">Also turn your phone's own brightness all the way down: your eyes need 20-30 minutes in the dark to see faint objects.</p>
-      <div class="row-btns">
-        <button class="btn" onClick=${toggleFullscreen}><${Icon} name="full" />Full screen</button>
-      </div>
-      <p class="small muted">Screen stays on: ${s.wake === 'wakelock' ? 'yes' : s.wake === 'video' ? 'yes (video method)' : 'after your first tap'}.</p>
+      <p class="small muted">Turn the phone's own brightness all the way down too: your eyes need 20-30 minutes in the dark to see faint objects.</p>
+      <button class="btn" onClick=${toggleFullscreen}>Full screen</button>
+      ${s.wake !== 'wakelock' && s.wake !== 'video' && html`<p class="small muted">Tap the screen once to keep it from turning off.</p>`}
     </div>
   </${Sheet}>`;
 }
+
+export const THEMES = [['night', 'Night (red)'], ['dark', 'Dark']];
 
 export function toastErr(e) {
   toast(e && e.message ? e.message : String(e), { error: true });

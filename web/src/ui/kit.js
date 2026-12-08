@@ -31,8 +31,8 @@ export function Action({ onClick, children, cls = '', disabled, icon, busyText, 
   </div>`;
 }
 
-export function Seg({ value, options, onChange, label }) {
-  return html`<div class="seg" role="group" aria-label=${label || ''}>
+export function Seg({ value, options, onChange, label, cls = '' }) {
+  return html`<div class=${'seg ' + cls} role="group" aria-label=${label || ''}>
     ${options.map(([v, text]) => html`<button type="button" aria-pressed=${String(v === value)} onClick=${() => onChange(v)}>${text}</button>`)}
   </div>`;
 }
@@ -125,9 +125,8 @@ export function PageTitle({ title, onBack, children }) {
   </div>`;
 }
 
-export function MenuItem({ icon, title, sub, onClick, right }) {
+export function MenuItem({ title, sub, onClick, right }) {
   return html`<li><button class="menu-item" onClick=${onClick}>
-    ${icon && html`<span class="mi-icon"><${Icon} name=${icon} /></span>`}
     <span class="mi-text"><b>${title}</b>${sub && html`<small>${sub}</small>`}</span>
     ${right}<span class="chev"><${Icon} name="chev" size="18" /></span>
   </button></li>`;

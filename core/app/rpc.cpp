@@ -301,28 +301,76 @@ RpcResult App::rpc(const std::string& m, const json::Value& a, int clientId) {
     alignment_.clearSession();  // encoder angles changed meaning
     return RpcResult::okv(toJson(settings(), false)["axes"]);
   }
-  if (m == "wizard.motorTest") {
-    // Open-loop move of one motor to check its direction and measure the gear ratio.
+  if (m == "wizard.motorTest" || m == "wizard.move") {
+    // A motor move of one axis, open loop, while the encoder measures the real movement: checks the direction
+    // and measures the gear ratio. `speed`: deg/s, or "half" / "full" of the axis' maximum speed.
     int axis = static_cast<int>(numArg(a, "axis", -1));
     if (axis < 0 || axis > 1) return RpcResult::err("BAD_PARAM", "axis 0 or 1");
-    if (!enc_[axis].ok()) return RpcResult::err("NO_ENCODER", motion::errText(motion::Err::NoEncoder));
     Settings s = settings();
-    double deg = clampd(numArg(a, "degrees", 5), -90, 90);
-    double speed = clampd(numArg(a, "speed", 1.0), 0.05, 3.0);  // deg/s
+    double vmax = s.axis[axis].maxSpeed;
+    double speed = a["speed"].isString() ? (a["speed"].asStr() == "full" ? vmax : 0.5 * vmax)
+                                         : clampd(numArg(a, "speed", 1.0), 0.05, vmax);
+    return startMotorTest(axis, clampd(numArg(a, "degrees", 5), -90, 90), speed, clientId, now);
+  }
+  if (m == "wizard.stop") {
+    // Hard stop: the motor test, any range capture, and the mount.
+    {
+      std::lock_guard<std::mutex> lk(testMu_);
+      if (motorTest_.active) motorTest_.stopRequested = true;
+    }
     mount_.stop();
-    std::lock_guard<std::mutex> lk(testMu_);
-    motorTest_ = MotorTest{};
-    motorTest_.active = true;
-    motorTest_.axis = axis;
-    motorTest_.steps = static_cast<int64_t>(std::llround(deg * s.axis[axis].stepsPerDeg()));
-    motorTest_.rate = speed * s.axis[axis].stepsPerDeg();
-    motorTest_.startSteps = hal_.stepperPosition(axis);
-    motorTest_.startEnc = enc_[axis].angle();
-    motorTest_.startUs = now;
-    motorTestActive_ = true;
+    return RpcResult::okv();
+  }
+  if (m == "wizard.range") {
+    // Range capture: `action` "start" (resets), "stop", or "status" (default).
+    std::string act = a["action"].asStr();
+    std::lock_guard<std::mutex> lk(rangeMu_);
+    if (act == "start") {
+      range_ = RangeCapture{};
+      range_.active = true;
+      rangeActive_ = true;
+    } else if (act == "stop") {
+      range_.active = false;
+      rangeActive_ = false;
+    }
     json::Value r = json::Value::object();
-    r.set("steps", static_cast<double>(motorTest_.steps));
+    r.set("active", range_.active);
+    r.set("have", range_.have);
+    if (range_.have) {
+      r.set("altMin", range_.min[1] / kDeg);
+      r.set("altMax", range_.max[1] / kDeg);
+      r.set("azSpan", (range_.max[0] - range_.min[0]) / kDeg);
+    }
+    r.set("alt", enc_[1].ok() ? json::Value(enc_[1].angle() / kDeg) : json::Value());
     return RpcResult::okv(r);
+  }
+  if (m == "wizard.rangeApply") {
+    // Altitude limits from the captured range, `margin` (fraction of the range, default 0.05) inside each end.
+    double lo, hi;
+    {
+      std::lock_guard<std::mutex> lk(rangeMu_);
+      if (!range_.have) return RpcResult::err("BAD_PARAM", "Move the tube to both ends first.");
+      lo = range_.min[1] / kDeg;
+      hi = range_.max[1] / kDeg;
+      if (hi - lo < 20)  // keep measuring: the user just moves further
+        return RpcResult::err("BAD_PARAM", "The tube moved less than 20 degrees. Move it all the way down and all the way up.");
+      range_.active = false;
+      rangeActive_ = false;
+    }
+    double margin = clampd(numArg(a, "margin", 0.05), 0.0, 0.2) * (hi - lo);
+    json::Value patch = json::Value::object();
+    json::Value axes = json::Value::array();
+    axes.push(json::Value::object());
+    json::Value alt = json::Value::object();
+    alt.set("limits", true);
+    alt.set("rangeMeasured", true);
+    alt.set("limitMin", lo + margin);
+    alt.set("limitMax", hi - margin);
+    axes.push(alt);
+    patch.set("axes", axes);
+    std::string w;
+    applySettingsPatch(patch, w);
+    return RpcResult::okv(toJson(settings(), false)["axes"]);
   }
   if (m == "wizard.motorTestResult") {
     std::lock_guard<std::mutex> lk(testMu_);
@@ -330,6 +378,7 @@ RpcResult App::rpc(const std::string& m, const json::Value& a, int clientId) {
     r.set("running", motorTestActive_.load());
     r.set("done", motorTest_.done);
     r.set("axis", motorTest_.axis);
+    r.set("stopReason", motorTest_.stopReason);
     if (motorTest_.done) {
       Settings s = settings();
       double encDeg = motorTest_.encDelta / kDeg;

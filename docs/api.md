@@ -64,7 +64,7 @@ Error codes: `NO_TIME`, `NOT_ALIGNED`, `BELOW_HORIZON`, `OUT_OF_LIMITS`, `PARKED
 | `mount.track` | `on` | tracking on (from where it points now) / off |
 | `mount.park`, `mount.unpark` | | |
 | `mount.jog` | `az`, `alt` in -1..1 (fraction of the selected speed) | repeat every 100 ms while held; `0,0` stops |
-| `mount.speed` | `index` 0..3 | 0 = 2x sidereal, 1 = 16x, 2 = 1°/s, 3 = maximum (configurable) |
+| `mount.speed` | `index` 0..3 | 0 = 4x sidereal, 1 = 16x, 2 = 1°/s, 3 = maximum (configurable) |
 | `mount.guide` | `dir` (`n`,`s`,`e`,`w`), `ms` | only while tracking |
 | `mount.trackRate` | `rate`: `sidereal`,`lunar`,`solar` | |
 | `mount.drives` | `on` (bool), `axis`? (0 az, 1 alt) | `on:true` re-engages both drives after a slip/free; `on:false` frees (push-to) |
@@ -104,8 +104,11 @@ with `capture` and the identified coordinates for each.
 | `settings.reset` | `keepNetwork`? (default true) | settings |
 | `wizard.encoders` | | `[{ok, raw, angle, crcErrors, status}, {...}]` (az, alt) |
 | `wizard.setZero` | `axis`, `angle` | sets that encoder so its current position reads `angle` (alt: tube level = 0). Clears the alignment |
-| `wizard.motorTest` | `axis`, `degrees` (signed, ≤ 90), `speed`? (deg/s) | starts an open-loop move; poll the result |
-| `wizard.motorTestResult` | | `{running, done, axis, encDelta, steps, expected, moved, directionOk?, ratio?}` |
+| `wizard.move` | `axis`, `degrees` (signed axis degrees: + = up / clockwise, ≤ 90), `speed`: `"half"`/`"full"` of the axis maximum, or deg/s | one motor moves while the encoder measures it (direction, gear ratio). Altitude needs the measured range (`NO_LIMITS`), may not end outside it (`OUT_OF_LIMITS`), and stops at once if the encoder leaves it. Also stops if the axis moves > 1.5× the command, or the page disconnects. `BUSY` while a move runs. (`wizard.motorTest` = same, `speed` in deg/s) |
+| `wizard.stop` | | hard stop: ends a wizard move at once (and stops the mount) |
+| `wizard.motorTestResult` | | `{running, done, axis, stopReason ("" or stopped/limit/runaway/encoder/timeout), encDelta, steps, expected, moved, directionOk?, ratio?}` |
+| `wizard.range` | `action`? `start` / `stop` / (status) | range capture while the user moves the tube by hand to its ends: `{active, have, altMin, altMax, azSpan, alt}` (degrees; `alt` = now) |
+| `wizard.rangeApply` | `margin`? (fraction of the range, default 0.05) | altitude limits = captured ends moved inward by the margin; sets `axes[1].rangeMeasured` |
 | `wizard.setLimit` | `which`: `min`/`max` | sets the altitude limit to the current position |
 
 Wizard recipe: `motorTest` axis 0 by +10° → if `moved` is false the drive is loose or the motor isn't
@@ -219,7 +222,7 @@ identified automatically, 11.5 % user pick, 0 % confidently wrong (the plain `'s
           "runMa":500,"holdMa":250,"slewMa":700,"maxSpeed":5,"accel":2,"limits":false,"limitMin":-5,"limitMax":90,
           "switchEnabled":false,"switchEngagedLow":true,"harmCos":[],"harmSin":[],"stepsPerDeg":789.33},{...alt...}],
  "drivers":{"rsense":0.11,"stealthChop":false},
- "mount":{"parkAlt":89,"parkKeepAz":true,"parkAz":0,"horizonAlt":0,"guideRate":0.5,"jog":[2,16,240,0]},
+ "mount":{"parkAlt":89,"parkKeepAz":true,"parkAz":0,"horizonAlt":0,"guideRate":0.5,"jog":[4,16,240,0]},
  "optics":{"aperture":406,"focal":1829,"eyepieces":[{"name":"26 mm","focal":26,"afov":60}],"eyepiece":0,"fieldRadius":0.43},
  "wifi":{"apSsid":"Telescope-1A2B","apPass":"********","apChannel":6,"apAlways":true,"sta":[{"ssid":"Home","pass":"********"}],"hostname":"telescope"},
  "thermal":{"fanMode":"auto","fanHigh":1,"fanQuiet":0.5,"fanOnOff":false,"deltaHigh":1,"deltaOff":0.3,"noSensorMinutes":60,

@@ -70,7 +70,7 @@ export function RadarOverlay() {
     const t = x.st?.mount?.target;
     return {
       name: t?.name, has: !!t, inField: !!t?.inField, dist: t?.dist, dAz: t?.dAz, dAlt: t?.dAlt, alt: t?.alt,
-      reachable: t?.reachable, leds: !!x.st?.leds?.radar, vibrate: x.prefs.vibrate, aligned: !!x.st?.mount?.aligned,
+      reachable: t?.reachable, leds: !!x.st?.leds?.radar, hasLeds: !!x.settings?.leds && x.settings.leds.radar !== 'off', vibrate: x.prefs.vibrate, aligned: !!x.st?.mount?.aligned,
       free: !!x.st?.mount?.axes?.every((a) => a.free), field: eyepieceOf(x).radius, epName: eyepieceOf(x).name,
     };
   });
@@ -83,7 +83,7 @@ export function RadarOverlay() {
   }, [s.inField]);
   useEffect(() => {
     const cs = getComputedStyle(document.documentElement);
-    const colors = { red: cs.getPropertyValue('--red'), rule: cs.getPropertyValue('--rule-1'), ink1: cs.getPropertyValue('--ink-1'), ink2: cs.getPropertyValue('--ink-2'), ink3: cs.getPropertyValue('--ink-3') };
+    const colors = { red: cs.getPropertyValue('--accent'), rule: cs.getPropertyValue('--rule-1'), ink1: cs.getPropertyValue('--ink-1'), ink2: cs.getPropertyValue('--ink-2'), ink3: cs.getPropertyValue('--ink-3') };
     const paint = () => {
       const t = store.st?.mount?.target;
       const f = eyepieceOf(store).radius;
@@ -113,10 +113,9 @@ export function RadarOverlay() {
         </div>`}
     ${s.has && s.reachable === false && html`<p class="center small">The target is outside the mount's limits or below the horizon.</p>`}
     <div style="margin-top:10px">
-      <${Toggle} label="LED radar on the telescope" help="The red lights on the rocker box show the way too" on=${s.leds}
-        onChange=${(v) => call('leds.radar', { on: v }).catch(() => {})} />
+      ${s.hasLeds && html`<${Toggle} label="LED radar on the telescope" help="The lights on the rocker box show the way too" on=${s.leds}
+        onChange=${(v) => call('leds.radar', { on: v }).catch(() => {})} />`}
       <${Toggle} label="Vibrate on arrival" on=${s.vibrate} onChange=${(v) => setPrefs({ vibrate: v })} />
-      ${!s.free && html`<p class="small muted">The drives are engaged: use the arrows (Scope button), or free them to push by hand.</p>`}
       ${!s.free && html`<${Action} cls="small" onClick=${() => call('mount.drives', { on: false })}>Free the drives to push by hand</${Action}>`}
     </div>
   </div>`;

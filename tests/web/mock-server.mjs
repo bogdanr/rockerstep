@@ -39,14 +39,14 @@ const log = (...a) => QUIET || console.log(new Date(now()).toISOString().slice(1
 function defaults() {
   const axis = (i) => ({
     motorSteps: 200, microsteps: 32, ratio: 44.4, motorReverse: false, encReverse: false, encZero: 0,
-    runMa: 500, holdMa: 250, slewMa: 700, maxSpeed: 5, accel: 2, limits: i === 1, limitMin: -5, limitMax: 90,
+    runMa: 500, holdMa: 250, slewMa: 700, maxSpeed: 5, accel: 2, limits: i === 1, rangeMeasured: false, limitMin: -5, limitMax: 90,
     switchEnabled: false, switchEngagedLow: true, harmCos: [], harmSin: [], stepsPerDeg: 789.33,
   });
   return {
     site: { lat: 44.43, lon: 26.1, elev: 80, name: 'București', tz: 120 },
     axes: [axis(0), axis(1)],
     drivers: { rsense: 0.11, stealthChop: false },
-    mount: { parkAlt: 89, parkKeepAz: true, parkAz: 0, horizonAlt: 0, guideRate: 0.5, jog: [2, 16, 240, 0] },
+    mount: { parkAlt: 89, parkKeepAz: true, parkAz: 0, horizonAlt: 0, guideRate: 0.5, jog: [4, 16, 240, 0] },
     optics: { aperture: 406, focal: 1829, eyepieces: [{ name: '26 mm (supplied)', focal: 26, afov: 60 }, { name: '9 mm', focal: 9, afov: 82 }], eyepiece: 0, fieldRadius: 0.43 },
     wifi: { apSsid: 'Telescope-1A2B', apPass: 'stargazer', apChannel: 6, apAlways: true, sta: [{ ssid: 'Home', pass: 'secret123' }], hostname: 'telescope' },
     thermal: { fanMode: 'auto', fanHigh: 1, fanQuiet: 0.5, fanOnOff: false, deltaHigh: 1, deltaOff: 0.3, noSensorMinutes: 60, heaterMode: 'auto', heaterManual: 0.3, heaterMax: 0.5, spreadStart: 5, spreadFull: 1, mirrorOffset: 0, ntc: { r25: 10000, beta: 3950, rParallel: 10000 } },
@@ -287,6 +287,7 @@ function tick() {
     }
   }
   handTick(dt);
+  wizardTick(dt);
   thermalTick(dt);
 }
 setInterval(tick, 50);
@@ -350,7 +351,7 @@ function stateMsg() {
   else if (pw.level === 1) alerts.push({ code: 'BATTERY_LOW', text: 'Battery low.', level: 1 });
   if (E.air - dew < 2) alerts.push({ code: 'DEW', text: 'Dew is likely soon: the air is close to its dew point.', level: 0 });
   if (!M.timeValid) alerts.push({ code: 'NO_TIME', text: 'Date and time are not set.', level: 1 });
-  const axes = [0, 1].map((i) => ({ enc: i ? M.mAlt : M.mAz, err: (Math.random() - 0.5) * (M.tracking ? 3 : 0.6), rate: 0, ok: true, free: M.free[i], userFree: M.userFree[i], slip: M.slip[i], limit: false }));
+  const axes = [0, 1].map((i) => ({ enc: Math.round(encAngle(i) * 1e4) / 1e4, err: (Math.random() - 0.5) * (M.tracking ? 3 : 0.6), rate: 0, ok: true, free: M.free[i], userFree: M.userFree[i], slip: M.slip[i], limit: false }));
   return {
     t: 'state', seq: ++seq, utc: M.timeValid ? t : null, time: { valid: M.timeValid, src: M.timeSrc, tz: settings.site.tz },
     mount: {
@@ -387,7 +388,68 @@ function alignStatus() {
     calib: { list: A.calib.map((p) => ({ ...p })), ...(A.lastCalib ? { last: A.lastCalib } : {}) },
   };
 }
+// ---------------------------------------------------------------- setup wizard (as core/app/app.cpp)
+// Encoder angle of an axis (degrees): the physical angle with the direction and zero settings.
+const encAngle = (i) => TRUE.encDir[i] * (settings.axes[i].encReverse ? -1 : 1) * (i ? M.mAlt : M.mAz) - settings.axes[i].encZero;
+// Range capture: the extremes the user moves the axes to by hand (azimuth unwrapped).
+const RANGE = { active: false, have: false, min: [0, 0], max: [0, 0], az: 0, lastAz: 0 };
+// One guarded motor move at a time: the motor turns `deg` axis degrees (with the current direction
+// setting) while the encoder measures what really happens.
 let motorTest = null;
+function startMotorTest(axis, deg, speed, client) {
+  if (motorTest && !motorTest.done) throw new RpcError('BUSY', 'A motor is still moving. Wait for it, or press Stop.');
+  const ax = settings.axes[axis];
+  const pos = encAngle(axis);
+  const t = { axis, deg, speed, client, active: true, done: false, reason: '', motorDone: 0, startEnc: pos, encNow: pos, guard: false, endAt: 0, encDelta: 0 };
+  if (axis === 1) {
+    need(ax.limits && ax.rangeMeasured, 'NO_LIMITS', 'Measure the safe altitude range first.');
+    need(pos >= ax.limitMin && pos <= ax.limitMax, 'OUT_OF_LIMITS', 'Move the tube by hand into the safe range first.');
+    const end = pos + deg;
+    need(end >= ax.limitMin && end <= ax.limitMax, 'OUT_OF_LIMITS', deg > 0 ? 'Not enough room above: lower the tube first.' : 'Not enough room below: raise the tube first.');
+    Object.assign(t, { guard: true, lo: ax.limitMin, hi: ax.limitMax });
+  }
+  M.state = M.state === 'parked' ? 'parked' : 'idle';
+  M.tracking = false;
+  M.jog = [0, 0];
+  motorTest = t;
+  return { steps: Math.round(deg * ax.stepsPerDeg) * (ax.motorReverse ? -1 : 1), speed };
+}
+function wizardTick(dt) {
+  if (RANGE.active) {
+    const az = encAngle(0), alt = encAngle(1);
+    if (!RANGE.have) Object.assign(RANGE, { have: true, az, lastAz: az, min: [az, alt], max: [az, alt] });
+    RANGE.az += V.wrap180(az - RANGE.lastAz);
+    RANGE.lastAz = az;
+    RANGE.min = [Math.min(RANGE.min[0], RANGE.az), Math.min(RANGE.min[1], alt)];
+    RANGE.max = [Math.max(RANGE.max[0], RANGE.az), Math.max(RANGE.max[1], alt)];
+  }
+  const t = motorTest;
+  if (!t) return;
+  if (t.active) {
+    const ax = settings.axes[t.axis];
+    // What the motor really does: its true direction and the true gear ratio.
+    const eff = TRUE.motorDir[t.axis] * (ax.motorReverse ? -1 : 1) * (ax.ratio / TRUE.ratio[t.axis]);
+    const step = Math.min(t.speed * dt, Math.abs(t.deg) - t.motorDone);
+    const phys = Math.sign(t.deg) * step * eff;
+    if (t.axis) M.mAlt += phys;
+    else M.mAz = V.wrap360(M.mAz + phys);
+    t.motorDone += step;
+    const e = encAngle(t.axis);
+    t.encNow += t.axis ? e - t.encNow : V.wrap180(e - t.encNow);
+    let why = '';
+    if (t.stopRequested) why = 'stopped';
+    else if (t.guard && (t.encNow < t.lo || t.encNow > t.hi)) why = 'limit';
+    else if (Math.abs(t.encNow - t.startEnc) > 1.5 * Math.abs(t.deg) + 2) why = 'runaway';
+    if (why) t.reason = why;
+    if (why || t.motorDone >= Math.abs(t.deg) - 1e-9) {
+      t.active = false;
+      t.endAt = Date.now() + 500; // settling
+    }
+  } else if (!t.done && Date.now() >= t.endAt) {
+    t.encDelta = t.encNow - t.startEnc;
+    t.done = true;
+  }
+}
 const SCAN = { since: 0, done: false, list: [{ ssid: 'Home', rssi: -55, secure: true }, { ssid: 'Neighbour 5G', rssi: -78, secure: true }, { ssid: 'Neighbour 5G', rssi: -88, secure: true }, { ssid: '', rssi: -70, secure: true }, { ssid: 'Cafe', rssi: -84, secure: false }] };
 const ERR = {
   NOT_ALIGNED: 'Align on a star first.', PARKED: 'The telescope is parked. Unpark it first.', BELOW_HORIZON: 'That object is below your horizon limit.',
@@ -553,22 +615,47 @@ function rpc(m, a, client) {
       A.R = null;
       return mask(settings).axes;
     }
-    case 'wizard.motorTest': {
+    case 'wizard.motorTest': case 'wizard.move': {
       need(a.axis === 0 || a.axis === 1, 'BAD_PARAM', 'axis 0 or 1');
       const ax = settings.axes[a.axis];
-      const eff = TRUE.motorDir[a.axis] * (ax.motorReverse ? -1 : 1);
-      const enc = (a.degrees || 10) * (ax.ratio / TRUE.ratio[a.axis]) * eff;
-      motorTest = { axis: a.axis, start: now(), dur: 2500, expected: a.degrees || 10, enc, ratioSet: ax.ratio };
-      return { steps: Math.round((a.degrees || 10) * ax.stepsPerDeg) };
+      const speed = typeof a.speed === 'string' ? (a.speed === 'full' ? ax.maxSpeed : 0.5 * ax.maxSpeed) : V.clamp(isFinite(a.speed) ? a.speed : 1, 0.05, ax.maxSpeed);
+      return startMotorTest(a.axis, V.clamp(isFinite(a.degrees) ? a.degrees : 5, -90, 90), speed, client);
     }
+    case 'wizard.stop':
+      if (motorTest && motorTest.active) motorTest.stopRequested = true;
+      M.state = M.state === 'parked' ? 'parked' : 'idle';
+      M.tracking = false;
+      M.jog = [0, 0];
+      return {};
     case 'wizard.motorTestResult': {
-      if (!motorTest) return { running: false, done: false, axis: 0 };
-      const done = now() - motorTest.start > motorTest.dur;
-      const r = { running: !done, done, axis: motorTest.axis };
-      if (done) {
-        Object.assign(r, { encDelta: motorTest.enc, steps: Math.round(motorTest.expected * 789), expected: motorTest.expected, moved: true, directionOk: motorTest.enc > 0, ratio: motorTest.ratioSet * Math.abs(motorTest.expected / motorTest.enc) });
+      if (!motorTest) return { running: false, done: false, axis: 0, stopReason: '' };
+      const t = motorTest;
+      const r = { running: !t.done, done: t.done, axis: t.axis, stopReason: t.reason };
+      if (t.done) {
+        const ax = settings.axes[t.axis];
+        const expected = Math.sign(t.deg) * t.motorDone;
+        const moved = Math.abs(t.encDelta) > 0.05 * Math.abs(expected) && Math.abs(t.encDelta) > 0.02;
+        Object.assign(r, { encDelta: t.encDelta, steps: Math.round(expected * ax.stepsPerDeg * (ax.motorReverse ? -1 : 1)), expected, moved });
+        if (moved) Object.assign(r, { directionOk: t.encDelta > 0 === expected > 0, ratio: ax.ratio * Math.abs(expected / t.encDelta) });
       }
       return r;
+    }
+    case 'wizard.range': {
+      if (a.action === 'start') Object.assign(RANGE, { active: true, have: false });
+      else if (a.action === 'stop') RANGE.active = false;
+      const r = { active: RANGE.active, have: RANGE.have };
+      if (RANGE.have) Object.assign(r, { altMin: RANGE.min[1], altMax: RANGE.max[1], azSpan: RANGE.max[0] - RANGE.min[0] });
+      r.alt = encAngle(1);
+      return r;
+    }
+    case 'wizard.rangeApply': {
+      need(RANGE.have, 'BAD_PARAM', 'Move the tube to both ends first.');
+      const lo = RANGE.min[1], hi = RANGE.max[1];
+      need(hi - lo >= 20, 'BAD_PARAM', 'The tube moved less than 20 degrees. Move it all the way down and all the way up.');
+      RANGE.active = false;
+      const m = V.clamp(isFinite(a.margin) ? a.margin : 0.05, 0, 0.2) * (hi - lo);
+      applyPatch(settings, { axes: [{}, { limits: true, rangeMeasured: true, limitMin: lo + m, limitMax: hi - m }] });
+      return mask(settings).axes;
     }
     case 'wizard.setLimit': {
       const alt = M.mAlt;
@@ -784,6 +871,8 @@ server.on('upgrade', (req, socket) => {
     if (!clients.has(client)) return;
     clients.delete(client);
     if (client.jogging) M.jog = [0, 0];
+    // A wizard motor move stops when the page that started it goes away (as the firmware).
+    if (motorTest && motorTest.active && motorTest.client === client) motorTest.stopRequested = true;
     log(`ws client gone (${clients.size})`);
   };
   socket.on('close', gone);

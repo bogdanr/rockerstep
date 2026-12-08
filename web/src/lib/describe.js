@@ -45,7 +45,7 @@ export const NOTES = {
   'M 10': 'Bright globular that resolves well; its twin M12 is 3° away.',
   'M 11': 'The Wild Duck Cluster: a dense swarm of hundreds of stars, one of the best open clusters.',
   'M 12': 'Loose, bright globular that resolves easily.',
-  'M 13': 'The great Hercules cluster: hundreds of stars resolved across a blazing core. A highlight.',
+  'M 13': 'The great Hercules cluster: hundreds of stars resolved across a blazing core.',
   'M 15': 'Bright globular with a very dense, almost star-like core.',
   'M 16': 'The Eagle Nebula: a cluster in faint nebula; a nebula filter shows the dark "pillars".',
   'M 17': 'The Swan (Omega) Nebula: bright and detailed, shaped like a swan or a check mark.',
@@ -78,7 +78,7 @@ export const NOTES = {
   'M 78': 'Bright reflection nebula: a fan of light around two stars.',
   'M 80': 'Small, very dense globular.',
   'M 81': "Bode's Galaxy: a bright spiral with a big glowing core. M82 fits in the same low-power view.",
-  'M 82': 'The Cigar Galaxy: a bright streak crossed by dark lanes. Striking.',
+  'M 82': 'The Cigar Galaxy: a bright streak crossed by dark lanes.',
   'M 92': 'A fine globular, often missed next to M13.',
   'M 94': 'Bright galaxy with an intense core.',
   'M 97': 'The Owl Nebula: a large round planetary; a nebula filter shows its two dark "eyes".',
@@ -285,7 +285,7 @@ export function describePlanet(body, info = {}) {
     case 'Jupiter':
       return 'Cloud belts, the Great Red Spot (sometimes) and four bright moons that move night to night.';
     case 'Saturn':
-      return "The rings, the gap in them (Cassini division) and the moon Titan. Unforgettable.";
+      return "The rings, the gap in them (Cassini division) and the moon Titan.";
     case 'Uranus':
       return `A small blue-green disk (${d}).`;
     case 'Neptune':

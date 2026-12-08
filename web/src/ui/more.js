@@ -8,6 +8,7 @@ import { Action, Seg, Slider, Toggle, PageTitle, MenuItem, KV } from './kit.js';
 import { go, back } from './router.js';
 import { saveSettings, saveUser, refreshSettings } from './data.js';
 import { toggleFullscreen } from './wake.js';
+import { THEMES } from './shell.js';
 import { normalizeHorizon } from '../lib/horizon.js';
 import { fmtDuration, fmtTemp, fmtSigned, fmtDeg, fmtUptime, compass8 } from '../lib/format.js';
 
@@ -16,18 +17,18 @@ export function MoreScreen() {
   return html`<div class="page">
     <${PageTitle} title="More" />
     <ul class="list">
-      <${MenuItem} icon="fan" title="Comfort" sub="Mirror fan, dew heater, lights" onClick=${() => go(['more', 'comfort'])} />
-      <${MenuItem} icon="calib" title="Sky calibration" sub=${s.calibrated ? 'Done: fine-tunes every GoTo' : 'Once: makes GoTo precise to arcminutes'} onClick=${() => go(['more', 'calib'])} />
-      <${MenuItem} icon="horizon" title="Your horizon" sub=${s.hz ? `${s.hz} points recorded` : 'Record trees and roofs'} onClick=${() => go(['more', 'horizon'])} />
-      <${MenuItem} icon="gear" title="Settings" onClick=${() => go(['more', 'settings'])} />
-      <${MenuItem} icon="apps" title="Connect other apps" sub="SkySafari, Stellarium, KStars, NINA" onClick=${() => go(['more', 'apps'])} />
-      <${MenuItem} icon="info" title="About" sub=${s.sys ? `Firmware ${s.sys.fw}` : ''} onClick=${() => go(['more', 'about'])} />
+      <${MenuItem} title="Fan and dew heater" onClick=${() => go(['more', 'comfort'])} />
+      <${MenuItem} title="Sky calibration" sub=${s.calibrated ? 'Done: fine-tunes every GoTo' : 'Once: makes GoTo precise to arcminutes'} onClick=${() => go(['more', 'calib'])} />
+      <${MenuItem} title="Your horizon" sub=${s.hz ? `${s.hz} points recorded` : 'Record trees and roofs'} onClick=${() => go(['more', 'horizon'])} />
+      <${MenuItem} title="Settings" onClick=${() => go(['more', 'settings'])} />
+      <${MenuItem} title="Connect other apps" sub="SkySafari, Stellarium, KStars, NINA" onClick=${() => go(['more', 'apps'])} />
+      <${MenuItem} title="About" onClick=${() => go(['more', 'about'])} />
     </ul>
     <div class="card">
       <h3>Screen</h3>
-      <${Seg} label="Theme" value=${s.prefs.theme} onChange=${(v) => setPrefs({ theme: v })} options=${[['night', 'Night (red)'], ['day', 'Day']]} />
+      <${Seg} label="Theme" value=${s.prefs.theme} onChange=${(v) => setPrefs({ theme: v })} options=${THEMES} />
       ${s.prefs.theme === 'night' && html`<${Slider} label="Brightness" min=${0.3} max=${1} step=${0.05} value=${s.prefs.dim} fmt=${(v) => `${Math.round(v * 100)}%`} onInput=${(v) => setPrefs({ dim: v })} />`}
-      <button class="btn" onClick=${toggleFullscreen}><${Icon} name="full" />Full screen</button>
+      <button class="btn" onClick=${toggleFullscreen}>Full screen</button>
     </div>
   </div>`;
 }
@@ -35,11 +36,13 @@ export function MoreScreen() {
 // ---------- comfort
 export function ComfortScreen() {
   const s = useStore((x) => ({ env: x.st?.env || {}, th: x.settings?.thermal, leds: x.settings?.leds, radarOn: !!x.st?.leds?.radar }));
+  // Lights only when there are some (the LED radar and the tray light are optional).
+  const hasRadar = s.leds && s.leds.radar !== 'off', hasTray = s.leds && s.leds.trayCount > 0;
   const env = s.env;
   const set = (a) => call('thermal.set', a).then(refreshSettings).catch((e) => toast(e.message, { error: true }));
   const [dewHelp, setDewHelp] = useState(false);
   return html`<div class="page">
-    <${PageTitle} title="Comfort" onBack=${() => back(['more'])} />
+    <${PageTitle} title="Fan and dew heater" onBack=${() => back(['more'])} />
     <div class="card">
       <h2>Mirror fan</h2>
       <p class="soft">${env.mirror == null ? 'No mirror temperature sensor.' : Math.abs(env.delta ?? 0) < 0.6
@@ -50,7 +53,7 @@ export function ComfortScreen() {
       <div class="row-btns">
         ${env.fanPaused
           ? html`<${Action} onClick=${() => set({ pauseFanMin: 0 })}>Resume the fan</${Action}>`
-          : html`<${Action} icon="pause" onClick=${() => set({ pauseFanMin: 10 })}>Pause 10 min</${Action}>`}
+          : html`<${Action} onClick=${() => set({ pauseFanMin: 10 })}>Pause 10 min</${Action}>`}
       </div>
       <p class="small muted">Pause it while you look at fine detail: the fan shakes the image a little.</p>
     </div>
@@ -61,14 +64,14 @@ export function ComfortScreen() {
       <${Seg} label="Heater mode" value=${env.heaterMode || s.th?.heaterMode} onChange=${(v) => set({ heaterMode: v })} options=${[['auto', 'Auto'], ['on', 'On'], ['off', 'Off']]} />
       ${(env.heaterMode || s.th?.heaterMode) === 'on' && s.th && html`<${Slider} label="Power when on" min=${0} max=${1} step=${0.05} value=${s.th.heaterManual} fmt=${(v) => `${Math.round(v * 100)}%`} onChange=${(v) => set({ heaterManual: v })} />`}
       <button class="btn quiet small" onClick=${() => setDewHelp(!dewHelp)}>What is a dew heater?</button>
-      ${dewHelp && html`<p class="small soft">On clear nights everything cools by radiating heat to the sky. When a surface gets colder than the dew point of the air, water condenses on it, like on a cold glass. The small secondary mirror at the top of the open tube faces the sky and has little mass, so it fogs first (and the finder and eyepieces next). A dew heater is a gentle heating strip that keeps it a few degrees warmer than the air. In Auto it starts when the air gets close to its dew point.</p>`}
+      ${dewHelp && html`<p class="small soft">On clear nights everything cools down, and when a surface gets colder than the dew point of the air, water condenses on it. The small secondary mirror at the top of the tube fogs first. The dew heater is a gentle heating strip that keeps it a few degrees warmer than the air; in Auto it starts when the air gets close to its dew point.</p>`}
     </div>
-    <div class="card">
+    ${(hasRadar || hasTray) && html`<div class="card">
       <h2>Lights</h2>
-      <${Toggle} label="LED radar" help="Red arrows on the rocker box for push-to" on=${s.radarOn} onChange=${(v) => call('leds.radar', { on: v }).catch(() => {})} />
-      ${s.leds && html`<${Slider} label="LED brightness" min=${1} max=${40} step=${1} value=${Math.min(40, s.leds.brightness)} onChange=${(v) => saveSettings({ leds: { brightness: v } })} />`}
-      ${s.leds && s.leds.trayCount > 0 && html`<${Slider} label="Tray light" min=${0} max=${60} step=${1} value=${Math.min(60, s.leds.trayLevel)} onChange=${(v) => saveSettings({ leds: { trayLevel: v } })} />`}
-    </div>
+      ${hasRadar && html`<${Toggle} label="LED radar" help="Arrows on the rocker box that show which way to push" on=${s.radarOn} onChange=${(v) => call('leds.radar', { on: v }).catch(() => {})} />`}
+      ${hasRadar && html`<${Slider} label="LED brightness" min=${1} max=${40} step=${1} value=${Math.min(40, s.leds.brightness)} onChange=${(v) => saveSettings({ leds: { brightness: v } })} />`}
+      ${hasTray && html`<${Slider} label="Tray light" min=${0} max=${60} step=${1} value=${Math.min(60, s.leds.trayLevel)} onChange=${(v) => saveSettings({ leds: { trayLevel: v } })} />`}
+    </div>`}
   </div>`;
 }
 
@@ -90,20 +93,16 @@ export function HorizonScreen() {
     <${PageTitle} title="Your horizon" onBack=${() => back(['more'])} />
     <p class="lead">Trees and roofs hide part of the sky. Record them once and the Tonight list leaves out what is behind them.</p>
     ${!s.aligned && html`<div class="warn-box"><b>Align first.</b><p class="soft small">Directions are only right once the telescope is aligned.</p></div>`}
-    <ol class="small soft" style="padding-left:20px;margin:0">
-      <li>Point the tube at the top edge of the obstacles (trees, roofs), starting anywhere.</li>
-      <li>Tap “Add this point” at each corner and change of height.</li>
-      <li>Go all the way round, then Save.</li>
-    </ol>
+    <p class="small soft">Point the tube at the top edge of the trees and roofs and add a point at each corner or change of height, all the way round. Then save.</p>
     <canvas ref=${cv} class="plot" style="height:160px"></canvas>
     <p class="center soft tnum">Telescope: ${compass8(s.az ?? 0)} ${fmtDeg(s.az, 0)}, ${fmtDeg(s.alt, 1)} up</p>
-    <button class="btn primary big wide" disabled=${!s.aligned || s.az == null} onClick=${add}><${Icon} name="plus" />Add this point</button>
+    <button class="btn primary big wide" disabled=${!s.aligned || s.az == null} onClick=${add}>Add this point</button>
     <div class="row-btns">
       <${Action} cls="primary" disabled=${!dirty} onClick=${async () => { await saveUser('horizon', pts.map((p) => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10])); setDirty(false); toast('Horizon saved'); }}>Save</${Action}>
       <button class="btn" disabled=${!pts.length} onClick=${() => { setPts(pts.slice(0, -1)); setDirty(true); }}>Undo last</button>
       <${Action} disabled=${!pts.length} confirm=${{ title: 'Clear the horizon?', text: 'All recorded points are removed.', ok: 'Clear' }} onClick=${async () => { setPts([]); await saveUser('horizon', []); setDirty(false); }}>Clear</${Action}>
     </div>
-    <p class="small muted">${pts.length} points. Between points the horizon is a straight line; with no points it is flat at the mount’s horizon setting.</p>
+    <p class="small muted">${pts.length} points.</p>
   </div>`;
 }
 
@@ -149,7 +148,7 @@ function drawHorizon(cv, pts, az, alt) {
     ctx.stroke();
   }
   if (az != null) {
-    ctx.fillStyle = c('--red');
+    ctx.fillStyle = c('--accent');
     ctx.beginPath();
     ctx.arc(X(az), Y(alt), 5, 0, 6.3);
     ctx.fill();
@@ -235,7 +234,7 @@ export function UpdateScreen() {
     <${PageTitle} title="Backup and update" onBack=${() => back(['more', 'settings'])} />
     <div class="card"><h2>Backup</h2>
       <p class="soft">One file with all settings (including WiFi passwords), the alignment and calibration, your lists, logbook and horizon. Keep it safe.</p>
-      <a class="btn" href="/api/settings.json" download="telescope-backup.json"><${Icon} name="download" />Download backup</a></div>
+      <a class="btn" href="/api/settings.json" download="telescope-backup.json">Download backup</a></div>
     <div class="card"><h2>Restore</h2>
       <p class="soft">Replaces everything with the backup, then the telescope restarts.</p>
       <input type="file" accept=".json,application/json" onChange=${(e) => setFile(e.target.files[0])} />
@@ -270,7 +269,7 @@ export function DiagScreen() {
     <div class="card"><h3>Axis errors, last minute</h3>
       <canvas ref=${cv} class="plot"></canvas>
       <p class="small muted">Solid: azimuth, dashed: altitude, in arcseconds (difference between where the axis is and where it should be).</p>
-      <a class="btn small" href="/api/telemetry.csv" download="telemetry.csv"><${Icon} name="download" />Telemetry (CSV)</a></div>
+      <a class="btn small" href="/api/telemetry.csv" download="telemetry.csv">Download telemetry (CSV)</a></div>
     <div class="row-btns">
       <${Action} onClick=${async () => setD(await call('diag.get'))}>Read diagnostics</${Action}>
       <${Action} onClick=${async () => setLog(await call('diag.log'))}>Show the log</${Action}>
@@ -283,7 +282,7 @@ export function DiagScreen() {
       ${d.net && html`<div><h3>Network</h3><${KV} rows=${[['Mode', d.net.mode], ['Hotspot', `${d.net.apSsid} ${d.net.apIp} (${d.net.apClients})`], ['Home WiFi', d.net.staConnected ? `${d.net.staSsid} ${d.net.staIp} ${d.net.staRssi} dBm` : 'not connected']]} /></div>`}
     </div>`}
     ${log != null && html`<pre class="log">${log}</pre>`}
-    <a class="btn small" href="/api/log.txt" download="telescope-log.txt"><${Icon} name="download" />Download the log</a>
+    <a class="btn small" href="/api/log.txt" download="telescope-log.txt">Download the log</a>
   </div>`;
 }
 
@@ -339,7 +338,7 @@ export function AboutScreen() {
       <p class="small soft">Caldwell numbers after Patrick Moore / Sky & Telescope; Herschel 400 list after the Astronomical League. Catalogue data modified for dobctl (subset, unit conversion, rounding).</p>
     </div>
     <div class="card"><h3>Software in this page</h3>
-      <p class="small soft">Preact 11 (MIT, © Jason Miller), htm 3 (Apache-2.0, © Google), Astronomy Engine 2.1 (MIT, © Don Cross) for the Sun, Moon and planets. Licence texts are in the source repository (web/vendor).</p>
+      <p class="small soft">Preact 11 (MIT, © Jason Miller), htm 3 (Apache-2.0, © Google), Astronomy Engine 2.1 (MIT, © Don Cross) for the Sun, Moon and planets. The licence texts come with the source code.</p>
     </div>
   </div>`;
 }

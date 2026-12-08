@@ -22,6 +22,7 @@ const P = {
   trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
   sun: 'M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
   moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z',
+  theme: ['M12 3a9 9 0 1 1 0 18a9 9 0 0 1 0-18z', 'M12 3a9 9 0 0 1 0 18z'],
   full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
   target: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM12 11.5v1',
   fan: 'M12 12c0-4 1-8 4-8 2 0 3 2 1 5l-5 3zM12 12c4 0 8 1 8 4 0 2-2 3-5 1l-3-5zM12 12c0 4-1 8-4 8-2 0-3-2-1-5l5-3zM12 12c-4 0-8-1-8-4 0-2 2-3 5-1l3 5z',
@@ -55,5 +56,7 @@ const P = {
 };
 
 export function Icon({ name, size, cls }) {
-  return html`<svg viewBox="0 0 24 24" width=${size || 24} height=${size || 24} class=${cls || ''} fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${P[name] || P.info} /></svg>`;
+  const d = P[name] || P.info;
+  // [outline, filled part] for the few icons that need a solid area.
+  return html`<svg viewBox="0 0 24 24" width=${size || 24} height=${size || 24} class=${cls || ''} fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${Array.isArray(d) ? html`<path d=${d[0]} /><path d=${d[1]} fill="currentColor" stroke="none" />` : html`<path d=${d} />`}</svg>`;
 }

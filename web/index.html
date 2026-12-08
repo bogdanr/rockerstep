@@ -2,11 +2,11 @@
 <html lang="en" class="night">
 <head>
 <meta charset="utf-8">
-<style>html,body{background:#000;margin:0;color:#a00}html.day,html.day body{background:#f1ede4;color:#48423a}.boot{display:grid;place-items:center;height:100vh;font:16px system-ui,sans-serif}</style>
-<script>try{var p=JSON.parse(localStorage.getItem('dob.prefs')||'{}');if(p.theme==='day')document.documentElement.className='day';document.documentElement.style.setProperty('--dim',p.dim||0.85)}catch(e){}</script>
+<style>html,body{background:#000;margin:0;color:#a00}html.dark .boot{color:#a3a3a3}.boot{display:grid;place-items:center;height:100vh;font:16px system-ui,sans-serif}</style>
+<script>try{var p=JSON.parse(localStorage.getItem('dob.prefs')||'{}');if(p.theme==='dark'||p.theme==='day'||location.hash.indexOf('#/setup')===0)document.documentElement.className='dark';document.documentElement.style.setProperty('--dim',p.dim||0.85)}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<meta name="color-scheme" content="dark light">
+<meta name="color-scheme" content="dark">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="icon" href="data:,">
 <title>Telescope</title>

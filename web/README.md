@@ -2,7 +2,8 @@
 
 The phone interface of dobctl: served by the telescope over its WiFi, talks to it over one
 WebSocket (`docs/api.md` is the contract). Android Chrome first; works on any recent browser.
-Night mode (pure black, red only) by default, a day mode for setup in daylight.
+Two dark themes: Night (red), pure black with red light only, the default; and Dark, neutral greys
+with one amber accent, one tap away in the status bar. The setup wizard always uses Dark.
 
 No install step, no `node_modules`: Preact, htm and Astronomy Engine are vendored in `vendor/`
 (see `vendor/README.md`), the source runs directly in the browser as ES modules during development,
@@ -13,7 +14,7 @@ and `tools/build-web.sh` bundles it with esbuild for the firmware.
 ```
 index.html          page shell: critical inline CSS (black before anything loads), dev import map
 src/main.js         entry: theme, connection, render, wake lock, catalogues after first paint
-src/app.css         all styles; night/day tokens (--ink-*, --raise-*, --rule-*, --red), --dim brightness
+src/app.css         all styles; night/dark tokens (--ink-*, --raise-*, --rule-*, --accent, --danger), --dim brightness
 src/lib/            pure logic, no DOM (unit-tested with node):
   vec.js              angles, unit vectors, 3x3 rotations
   coords.js           time, sidereal time, precession, J2000 <-> alt/az frames, refraction, transits
@@ -41,7 +42,8 @@ src/ui/             Preact components (htm tagged templates, no JSX):
   chart.js radar.js   sky chart, push-to radar
   control.js          jog pad (mount.jog every 100 ms while held), speeds, STOP, tracking, park, drives
   align.js            same spot, two unnamed stars, third star, "I know this star", point list
-  calib.js wizard.js  sky calibration; first-run setup wizard
+  calib.js wizard.js  sky calibration; setup wizard (location, WiFi, angle sensors + level, safe range, motors)
+  dobview.js          the telescope drawn live (lib/dob.js): base and tube follow the sensors; range band and stops
   settings.js more.js settings pages, comfort, horizon, other apps, backup/update, diagnostics, about
   kit.js html.js      building blocks (buttons with inline errors, switches, sheets, SkyDot), icons
   wake.js simpanel.js keep-awake (Wake Lock or a 714-byte looping video), simulator dev panel
@@ -82,9 +84,11 @@ node tests/web/mock-server.mjs --port 8093 --fresh --at 2026-12-08T19:30:00Z &
 node tests/web/e2e.mjs --url http://localhost:8093/ --at 2026-12-08T19:30:00Z
 ```
 
-`screens.mjs` renders every screen in headless Chromium (412x915 and 1280x800, night and day),
-fails on console errors and on any green or blue pixel in night mode. `e2e.mjs` clicks through the
-setup wizard (with the background WiFi scan), a two-star alignment, Tonight -> Go -> arrival, the push-to radar, the joystick, Sun
+`screens.mjs` renders every screen in headless Chromium (412x915 and 1280x800, both themes) and
+fails on console errors, on any green or blue pixel where the red theme is on screen, and on text
+below 4.5:1 contrast (3:1 when large) where the Dark theme is. `e2e.mjs` clicks through the setup
+wizard (background WiFi scan, safe range moved by hand, guarded motor moves with STOP and a reversed
+motor stopping at the edge of the range), a two-star alignment, Tonight -> Go -> arrival, the push-to radar, the joystick, Sun
 safety (the telescope's clock jumps to a spring noon: tracking stops with the SUN alert, GoTo next to
 the Sun is refused with NEAR_SUN), a settings change and backup/restore. `perf.mjs` measures first
 paint on a throttled phone profile. The mock follows `time.set` like the firmware.
@@ -104,8 +108,11 @@ gradually; wait for `hand: "idle"`, as `dobSim.pushTo()` does).
 
 ## Rules of the house
 
-- Night mode emits red light only. Native controls that draw their own colours (range sliders,
+- The red theme emits red light only. Native controls that draw their own colours (range sliders,
   file pickers, select popups, alert/confirm dialogs) are restyled or not used.
+- Show states that need attention, not normal ones (no "connected" dot, no "ready" badges); no
+  decorative icons (the bottom bar and the arrows carry meaning); sections are separated by space
+  and rules, not boxes.
 - No external network requests: the hotspot has no internet. System fonts only.
 - Every action shows its error next to itself, in the telescope's own words (`text` of the reply).
 - Plain words first; a short explanation wherever a term is unavoidable.

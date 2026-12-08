@@ -1,7 +1,7 @@
 // The application shell: status bar, alerts, the current screen, overlays and navigation.
-import { useEffect } from 'preact/hooks';
+import { useEffect, useLayoutEffect } from 'preact/hooks';
 import { html } from './html.js';
-import { useStore } from './store.js';
+import { useStore, forceTheme } from './store.js';
 import { useRoute, replace, closeOverlay } from './router.js';
 import { StatusBar, Alerts, Tabs, StatusSheet } from './shell.js';
 import { DialogHost, ToastHost, Sheet } from './kit.js';
@@ -16,7 +16,6 @@ import { SettingsScreen } from './settings.js';
 import { Wizard } from './wizard.js';
 import { CalibScreen } from './calib.js';
 import { SimPanel } from './simpanel.js';
-import { Icon } from './html.js';
 
 function Screen({ path, q }) {
   const [a, b, c] = path;
@@ -48,16 +47,19 @@ export function App() {
   useEffect(() => {
     if (setup === false && path[0] !== 'setup' && !sessionStorage.getItem('dob.setupLater')) replace(['setup', 'welcome']);
   }, [setup]);
-  const tab = path[0] === 'setup' ? 'more' : path[0];
+  // The setup wizard is always in the Dark theme; the user's theme comes back when it closes.
+  const inSetup = path[0] === 'setup';
+  useLayoutEffect(() => forceTheme(inSetup ? 'dark' : null), [inSetup]);
+  const tab = inSetup ? 'more' : path[0];
   const flush = path[0] === 'chart';
   return html`<div class="app">
-    <${StatusBar} />
+    <${StatusBar} themeToggle=${!inSetup} />
     <${Alerts} />
     <main class=${'main' + (flush ? ' flush' : '')} id="main">
       <${Screen} path=${path} q=${q} />
     </main>
     ${path[0] !== 'setup' && html`<${Tabs} tab=${tab} moving=${moving} />`}
-    ${moving && !q.pad && html`<button class="stop-fab" onClick=${stopAll} aria-label="Stop the telescope"><${Icon} name="stop" />STOP</button>`}
+    ${moving && !q.pad && !inSetup && html`<button class="stop-fab" onClick=${stopAll} aria-label="Stop the telescope">STOP</button>`}
     ${q.o && html`<${ObjectCard} objKey=${q.o} />`}
     ${q.pad && html`<${Sheet} onClose=${() => closeOverlay('pad')} label="Move the telescope"><${ControlPanel} /></${Sheet}>`}
     ${q.radar && html`<${RadarOverlay} />`}

@@ -69,11 +69,35 @@ if (typeof window !== 'undefined') {
 }
 
 // ---------- the pad
+// The pad's centre: STOP. It acts on the press (not on the release), answers the press visibly, and is
+// only an outline while there is nothing to stop.
+export function StopHub({ live, onStop }) {
+  const [hit, setHit] = useState(false);
+  const timer = useRef(0);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const fire = () => {
+    onStop();
+    setHit(true);
+    // A short buzz where the phone has one (browsers only allow it after a real touch).
+    if (navigator.vibrate && navigator.userActivation?.isActive) navigator.vibrate(40);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setHit(false), 700);
+  };
+  return html`<button class=${'hub' + (hit ? ' hit' : live ? '' : ' idle')} aria-label="Stop"
+    onPointerDown=${(e) => { e.preventDefault(); e.stopPropagation(); fire(); }}
+    onClick=${(e) => e.detail === 0 && fire()}>${hit ? 'Stopped' : 'STOP'}</button>`;
+}
+
 // One round pad: the touch position picks the direction (8 ways); the centre is STOP.
 export function Pad({ small }) {
   const ref = useRef();
   const [dir, setDir] = useState(null);
   const active = useRef(false);
+  // STOP also ends tracking, so tracking counts as something to stop.
+  const busy = useStore((s) => {
+    const mt = s.st?.mount;
+    return !!mt && !!(mt.slewing || mt.tracking || mt.state === 'jogging' || mt.state === 'parking');
+  });
   const pick = (e) => {
     const r = ref.current.getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
@@ -112,7 +136,7 @@ export function Pad({ small }) {
       onPointerUp=${up} onPointerCancel=${up} onLostPointerCapture=${up} role="group" aria-label="Move the telescope: press and hold">
       ${['up', 'down', 'left', 'right'].map((n) => html`<span class=${`arrow a-${n}` + (on(n) ? ' on' : '')}><${Icon} name=${n} /></span>`)}
       ${dir && (dir.az || dir.alt) ? html`<span class="pad-dot" style=${`left:${(0.5 + dir.x) * 100}%;top:${(0.5 + dir.y) * 100}%`}></span>` : null}
-      <button class="hub" onClick=${() => stopAll()} aria-label="Stop">STOP</button>
+      <${StopHub} live=${busy || !!(dir && (dir.az || dir.alt))} onStop=${stopAll} />
     </div>
   </div>`;
 }
@@ -121,7 +145,7 @@ export function SpeedPicker() {
   const { speed, jogCfg } = useStore((s) => ({ speed: s.st?.mount?.speed ?? 2, jogCfg: s.settings?.mount?.jog }));
   const names = ['Fine', 'Slow', 'Medium', 'Fast'];
   const sub = (i) => {
-    const v = jogCfg ? jogCfg[i] : [2, 16, 240, 0][i];
+    const v = jogCfg ? jogCfg[i] : [4, 16, 240, 0][i];
     if (i === 3 && !v) return 'max';
     return v >= 60 ? `${Math.round(v / 240 * 10) / 10}°/s`.replace('.0°', '°') : `${v}×`;
   };
@@ -165,11 +189,11 @@ export function ControlPanel() {
     </div>
     <div class="row-btns" style="margin-top:12px">
       ${m.parked
-        ? html`<${Action} icon="play" onClick=${() => call('mount.unpark')}>Unpark</${Action}>`
-        : html`<${Action} icon="park" onClick=${() => call('mount.park')} confirm=${{ title: 'Park the telescope?', text: 'It moves to its park position and stops tracking.', ok: 'Park' }}>Park</${Action}>`}
+        ? html`<${Action} onClick=${() => call('mount.unpark')}>Unpark</${Action}>`
+        : html`<${Action} onClick=${() => call('mount.park')} confirm=${{ title: 'Park the telescope?', text: 'It moves to its park position and stops tracking.', ok: 'Park' }}>Park</${Action}>`}
       ${m.userFree
-        ? html`<${Action} icon="bolt" onClick=${drivesOn}>Drives on</${Action}>`
-        : html`<${Action} icon="power" onClick=${() => call('mount.drives', { on: false })}
+        ? html`<${Action} onClick=${drivesOn}>Drives on</${Action}>`
+        : html`<${Action} onClick=${() => call('mount.drives', { on: false })}
             confirm=${{ title: 'Free the drives?', text: 'The motors let go so you can push the telescope by hand (push-to). The position stays known. Loosen the tension screws if you want it to move freely.', ok: 'Free them' }}>Free drives</${Action}>`}
     </div>
   </div>`;

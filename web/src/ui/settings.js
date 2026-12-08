@@ -1,5 +1,5 @@
 // Settings: every field of the settings object, grouped, with units and short help.
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { html, Icon } from './html.js';
 import { useStore, toast } from './store.js';
 import { call } from './conn.js';
@@ -7,7 +7,8 @@ import { Action, Field, Pick, Toggle, PageTitle, MenuItem, KV } from './kit.js';
 import { go, back } from './router.js';
 import { saveSettings, refreshSettings, scanWifi } from './data.js';
 import { CITIES, nearestCity } from '../lib/cities.js';
-import { parseLatLon, fmtDeg } from '../lib/format.js';
+import { parseLatLon, fmtDeg, fmtTemp } from '../lib/format.js';
+import { DobView, endsOf } from './dobview.js';
 
 const get = (obj, path) => path.split('.').reduce((o, k) => (o == null ? o : o[k]), obj);
 
@@ -34,6 +35,7 @@ export function patchFor(path, value) {
 }
 
 const AXES = [['0', 'Azimuth (left-right)'], ['1', 'Altitude (up-down)']];
+const BATTERIES = { makita18: 'Makita 18 V', usbpd20: 'USB-C PD 20 V', lead12: 'Lead 12 V', lifepo4_12: 'LiFePO4 12 V', custom: 'Other' };
 
 // Field descriptions: [path, label, kind, extra]
 const GROUPS = {
@@ -65,8 +67,8 @@ const GROUPS = {
     title: 'Limits and park',
     fields: [
       ['axes.1.limits', 'Altitude limits on', 'bool'],
-      ['axes.1.limitMin', 'Lowest altitude', 'num', { unit: '°', min: -90, max: 100, help: 'Use the wizard step “Altitude limits” to set it by pointing.' }],
-      ['axes.1.limitMax', 'Highest altitude', 'num', { unit: '°', min: -90, max: 100 }],
+      ['axes.1.limitMin', 'Lowest altitude', 'num', { unit: '°', min: -90, max: 179, digits: 1, help: 'The setup wizard measures both (Safe range).' }],
+      ['axes.1.limitMax', 'Highest altitude', 'num', { unit: '°', min: -90, max: 179, digits: 1 }],
       ['mount.horizonAlt', 'Horizon for GoTo', 'num', { unit: '°', min: -5, max: 45, help: 'Objects lower than this count as below the horizon. Record your real horizon under More → Your horizon.' }],
       ['mount.parkAlt', 'Park altitude', 'num', { unit: '°', min: -5, max: 90, help: '89-90° = tube straight up (dust stays out, safe to carry).' }],
       ['mount.parkKeepAz', 'Park keeps the azimuth', 'bool', { help: 'Only the tube moves when parking.' }],
@@ -87,7 +89,7 @@ const GROUPS = {
     ],
   },
   thermal: {
-    title: 'Fan and dew heater',
+    title: 'Automatic fan and dew heater',
     fields: [
       ['thermal.deltaHigh', 'Fan full above', 'num', { unit: '°C', min: 0.3, max: 10, help: 'Mirror warmer than the air by this much.' }],
       ['thermal.deltaOff', 'Fan off below', 'num', { unit: '°C', min: 0, max: 5 }],
@@ -98,33 +100,14 @@ const GROUPS = {
       ['thermal.spreadStart', 'Heater starts when air is within', 'num', { unit: '°C of dew point', min: 1, max: 15 }],
       ['thermal.spreadFull', 'Heater at full power within', 'num', { unit: '°C', min: 0, max: 10 }],
       ['thermal.heaterMax', 'Heater maximum', 'num', { unit: '0-1', min: 0, max: 1, help: 'Safe duty of your heater strip.' }],
-      ['thermal.mirrorOffset', 'Mirror sensor correction', 'num', { unit: '°C', min: -10, max: 10 }],
-      ['thermal.ntc.r25', 'Mirror sensor (NTC) R25', 'num', { unit: 'Ω', min: 100, max: 1e6 }],
-      ['thermal.ntc.beta', 'NTC beta', 'num', { unit: 'K', min: 1000, max: 10000 }],
-      ['thermal.ntc.rParallel', 'Parallel resistor', 'num', { unit: 'Ω', min: 0, max: 1e6 }],
     ],
   },
   power: {
     title: 'Battery',
     fields: [
-      ['power.type', 'Battery type', 'pick', { options: [['makita18', 'Makita 18 V'], ['usbpd20', 'USB-C PD 20 V'], ['lead12', 'Lead 12 V'], ['lifepo4_12', 'LiFePO4 12 V'], ['custom', 'Other']] }],
+      ['power.type', 'Battery type', 'pick', { options: Object.entries(BATTERIES) }],
       ['power.customEmpty', 'Empty at', 'num', { unit: 'V', min: 3, max: 60, help: 'Only for “Other”.' }],
       ['power.customFull', 'Full at', 'num', { unit: 'V', min: 3, max: 60 }],
-      ['power.rTop', 'Divider top resistor', 'num', { unit: 'Ω', min: 1000, max: 1e6 }],
-      ['power.rBottom', 'Divider bottom resistor', 'num', { unit: 'Ω', min: 100, max: 1e6 }],
-    ],
-  },
-  leds: {
-    title: 'LED radar and lights',
-    fields: [
-      ['leds.radar', 'LED radar', 'pick', { options: [['off', 'Off'], ['auto', 'When asked'], ['always', 'Always']], help: '“When asked” = only while you use Guide me.' }],
-      ['leds.brightness', 'Radar brightness', 'num', { min: 1, max: 255, help: 'Keep it low (2-10) to protect your night vision.' }],
-      ['leds.rotation', 'Panel rotation', 'pick', { options: [[0, '0°'], [90, '90°'], [180, '180°'], [270, '270°']] }],
-      ['leds.flipX', 'Mirror left-right', 'bool'],
-      ['leds.flipY', 'Mirror up-down', 'bool'],
-      ['leds.serpentine', 'Zig-zag wiring', 'bool'],
-      ['leds.trayCount', 'Tray light LEDs', 'num', { min: 0, max: 32 }],
-      ['leds.trayLevel', 'Tray light level', 'num', { min: 0, max: 255 }],
     ],
   },
   proto: {
@@ -142,7 +125,7 @@ function FieldFor({ s, path, label, kind, extra = {} }) {
     let patch;
     const jog = path.match(/^mount\.jog\.(\d)$/);
     if (jog) {
-      const arr = [...(s.mount.jog || [2, 16, 240, 0])];
+      const arr = [...(s.mount.jog || [4, 16, 240, 0])];
       arr[Number(jog[1])] = v;
       patch = { mount: { jog: arr } };
     } else patch = patchFor(path, v);
@@ -150,7 +133,9 @@ function FieldFor({ s, path, label, kind, extra = {} }) {
   };
   if (kind === 'bool') return html`<${Toggle} label=${label} help=${extra.help} on=${!!value} onChange=${commit} />`;
   if (kind === 'pick') return html`<${Pick} label=${label} value=${value} options=${extra.options} onChange=${commit} help=${extra.help} />`;
-  return html`<${Field} label=${label} value=${value} unit=${extra.unit} min=${extra.min} max=${extra.max} help=${extra.help} type=${kind === 'text' ? 'text' : 'number'} onCommit=${commit} />`;
+  // Measured values can have many decimals: show a few (an unchanged field is not saved again).
+  const shown = typeof value === 'number' && !Number.isInteger(value) ? Number(value.toFixed(extra.digits ?? 3)) : value;
+  return html`<${Field} label=${label} value=${shown} unit=${extra.unit} min=${extra.min} max=${extra.max} help=${extra.help} type=${kind === 'text' ? 'text' : 'number'} onCommit=${commit} />`;
 }
 
 function GenericGroup({ id }) {
@@ -163,28 +148,99 @@ function GenericGroup({ id }) {
     ${g.perAxis && AXES.map(([i, name]) => html`<div class="card fields">
       <h3>${name}</h3>
       ${g.perAxis.map(([k, label, kind, extra]) => html`<${FieldFor} s=${s} path=${`axes.${i}.${k}`} label=${label} kind=${kind} extra=${extra} />`)}
-      ${id === 'mount' && html`<p class="small muted">Steps per degree: ${s.axes[i].stepsPerDeg?.toFixed(2)}</p>`}
     </div>`)}
     ${g.fields.length > 0 && html`<div class="card fields">${g.fields.map(([p, label, kind, extra]) => html`<${FieldFor} s=${s} path=${p} label=${label} kind=${kind} extra=${extra} />`)}</div>`}
-    ${id === 'power' && html`<${PowerCalib} />`}
-    ${id === 'thermal' && html`<div class="card"><h3>Calibrate the mirror sensor</h3><p class="small soft">Only after the telescope has been indoors for hours (mirror and air at the same temperature).</p>
-      <${Action} onClick=${async () => { await call('thermal.calibrateMirror'); await refreshSettings(); toast('Mirror sensor calibrated'); }}>Mirror = air now</${Action}></div>`}
-    ${id === 'leds' && html`<div class="card"><h3>Test pattern</h3><p class="small soft">Two bright LEDs at the right edge mean “turn right”; at the top, “up”. If they appear elsewhere, change rotation or mirroring above.</p>
-      <${Action} onClick=${() => call('leds.test', { seconds: 15 })}>Show the test pattern (15 s)</${Action}></div>`}
     ${id === 'proto' && html`<button class="btn wide" onClick=${() => go(['more', 'apps'])}>How to connect SkySafari, Stellarium, NINA…</button>`}
-    ${id === 'limits' && html`<div class="card"><h3>Set limits by pointing</h3><p class="small soft">Move the tube to the lowest safe position and tap “Lowest is here”; likewise for the highest.</p>
-      <div class="row-btns"><${Action} onClick=${async () => { await call('wizard.setLimit', { which: 'min' }); await refreshSettings(); toast('Lowest altitude set'); }}>Lowest is here</${Action}>
-      <${Action} onClick=${async () => { await call('wizard.setLimit', { which: 'max' }); await refreshSettings(); toast('Highest altitude set'); }}>Highest is here</${Action}></div></div>`}
+    ${id === 'limits' && html`<${SafeRange} ax=${s.axes[1]} />`}
   </div>`;
 }
 
-function PowerCalib() {
+// Limits page: the measured safe range, and the way to measure it again.
+function SafeRange({ ax }) {
+  const altNow = useStore((x) => x.st?.mount?.axes?.[1]?.enc);
+  return html`<div class="card">
+    <h3>Safe altitude range</h3>
+    <${DobView} alt=${altNow} safe=${ax.limits ? { min: ax.limitMin, max: ax.limitMax } : null}
+      swept=${ax.limits ? (ax.rangeMeasured ? endsOf({ min: ax.limitMin, max: ax.limitMax }) : { min: ax.limitMin, max: ax.limitMax }) : null} guides=${true} label="The tube and its safe range" />
+    <p class="small soft">${ax.rangeMeasured ? 'Measured by moving the tube by hand to both ends.' : 'Not measured yet. The setup checks of the altitude motor need it.'}</p>
+    <button class="btn" onClick=${() => go(['setup', 'range'])}>Measure the safe range</button>
+  </div>`;
+}
+
+// ---------- sensors: live readings and calibration
+function SensorsPage() {
+  const s = useStore((x) => x.settings);
+  const live = useStore((x) => ({ env: x.st?.env || {}, pw: x.st?.power || {} }));
   const [v, setV] = useState('');
-  const pw = useStore((s) => s.st?.power);
-  return html`<div class="card fields"><h3>Calibrate the voltage</h3>
-    <p class="small soft">The telescope reads ${pw?.v != null ? `${pw.v.toFixed(2)} V` : 'no voltage'}. Measure the battery with a multimeter and type what it shows.</p>
-    <${Field} label="Multimeter shows" value=${v} unit="V" min=${3} max=${60} onCommit=${(x) => setV(x)} />
-    <${Action} disabled=${!v} onClick=${async () => { await call('power.calibrate', { volts: Number(v) }); await refreshSettings(); toast('Battery voltage calibrated'); }}>Calibrate</${Action}>
+  if (!s) return html`<div class="empty">Loading settings…</div>`;
+  const { env, pw } = live;
+  const field = (p, label, extra) => html`<${FieldFor} s=${s} path=${p} label=${label} kind="num" extra=${extra} />`;
+  return html`<div class="page">
+    <${PageTitle} title="Sensors" onBack=${() => back(['more', 'settings'])} />
+    <div class="card">
+      <${KV} rows=${[
+        ['Mirror', env.mirror != null ? fmtTemp(env.mirror) : 'not found'],
+        ['Air', env.air != null ? `${fmtTemp(env.air)}, ${Math.round(env.rh)}% humidity` : 'not found'],
+        env.dew != null && ['Dew point', fmtTemp(env.dew)],
+        ['Battery', pw.v != null ? `${pw.v.toFixed(2)} V (${pw.pct}%)` : 'not measured'],
+      ]} />
+      ${env.mirror == null && html`<p class="small muted">Without the mirror sensor the fan runs for a fixed time after power-on.</p>`}
+      ${env.air == null && html`<p class="small muted">Without the air sensor the dew heater cannot work automatically.</p>`}
+    </div>
+    <div class="card fields">
+      <h3>Mirror temperature</h3>
+      <p class="small soft">Calibrate it only after the telescope has been indoors for hours, with the mirror and the air at the same temperature.</p>
+      <${Action} disabled=${env.mirror == null || env.air == null} onClick=${async () => { await call('thermal.calibrateMirror'); await refreshSettings(); toast('Mirror sensor calibrated'); }}>Mirror = air now</${Action}>
+      ${field('thermal.mirrorOffset', 'Correction', { unit: '°C', min: -10, max: 10 })}
+      ${field('thermal.ntc.r25', 'Sensor resistance at 25 °C (NTC R25)', { unit: 'Ω', min: 100, max: 1e6 })}
+      ${field('thermal.ntc.beta', 'Sensor beta', { unit: 'K', min: 1000, max: 10000 })}
+      ${field('thermal.ntc.rParallel', 'Parallel resistor', { unit: 'Ω', min: 0, max: 1e6 })}
+    </div>
+    <div class="card fields">
+      <h3>Battery voltage</h3>
+      <p class="small soft">Measure the battery with a multimeter and type what it shows.</p>
+      <${Field} label="Multimeter shows" value=${v} unit="V" min=${3} max=${60} onCommit=${(x) => setV(x)} />
+      <${Action} disabled=${!v} onClick=${async () => { await call('power.calibrate', { volts: Number(v) }); await refreshSettings(); toast('Battery voltage calibrated'); }}>Calibrate</${Action}>
+      ${field('power.rTop', 'Divider top resistor', { unit: 'Ω', min: 1000, max: 1e6 })}
+      ${field('power.rBottom', 'Divider bottom resistor', { unit: 'Ω', min: 100, max: 1e6 })}
+    </div>
+  </div>`;
+}
+
+// ---------- LED radar (optional accessory)
+function LedsPage() {
+  const s = useStore((x) => x.settings);
+  if (!s) return html`<div class="empty">Loading settings…</div>`;
+  const l = s.leds;
+  // Each change shows the test pattern again, so the effect is visible at once.
+  const set = (p) => saveSettings({ leds: p }).then(() => call('leds.test', { seconds: 20 })).catch((e) => toast(e.message, { error: true }));
+  const grid = [];
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) grid.push((x === 7 && (y === 3 || y === 4)) || (y === 0 && (x === 3 || x === 4)));
+  return html`<div class="page">
+    <${PageTitle} title="LED radar" onBack=${() => back(['more', 'settings'])} />
+    <p class="lead">Optional: an 8×8 LED panel on the rocker box that shows which way to push the telescope. If you have none, leave it off.</p>
+    <div class="card fields">
+      <${FieldFor} s=${s} path="leds.radar" label="LED radar" kind="pick" extra=${{ options: [['off', 'Off'], ['auto', 'With Guide me'], ['always', 'Always']] }} />
+      <${FieldFor} s=${s} path="leds.brightness" label="Brightness" kind="num" extra=${{ min: 1, max: 255, help: 'Keep it low (2-10) at night.' }} />
+    </div>
+    <div class="card fields">
+      <h3>Orientation</h3>
+      <div style="display:flex;gap:16px;align-items:center">
+        <div class="ledgrid" aria-label="Expected test pattern">${grid.map((on) => html`<i class=${on ? 'on' : ''}></i>`)}</div>
+        <p class="small soft">Seen from the eyepiece side, the test pattern should light two LEDs at the <b>right</b> edge and two at the <b>top</b>.</p>
+      </div>
+      <${Action} cls="primary" onClick=${() => call('leds.test', { seconds: 20 })}>Show the test pattern</${Action}>
+      <p class="small soft">If they light up elsewhere, change these until they match:</p>
+      <div class="row-btns"><button class="btn small" onClick=${() => set({ rotation: (l.rotation + 90) % 360 })}>Rotate 90° (now ${l.rotation}°)</button></div>
+      <${Toggle} label="Mirror left-right" on=${l.flipX} onChange=${(v) => set({ flipX: v })} />
+      <${Toggle} label="Mirror up-down" on=${l.flipY} onChange=${(v) => set({ flipY: v })} />
+      <${Toggle} label="Zig-zag wiring" help="Try this if the dots look scrambled" on=${l.serpentine} onChange=${(v) => set({ serpentine: v })} />
+    </div>
+    <div class="card fields">
+      <h3>Tray light (optional)</h3>
+      <${FieldFor} s=${s} path="leds.trayCount" label="Number of tray LEDs" kind="num" extra=${{ min: 0, max: 32, help: '0 = no tray light.' }} />
+      <${FieldFor} s=${s} path="leds.trayLevel" label="Tray light level" kind="num" extra=${{ min: 0, max: 255 }} />
+    </div>
   </div>`;
 }
 
@@ -281,20 +337,22 @@ function WifiPage() {
   const [status, setStatus] = useState(null);
   const [scan, setScan] = useState(null);
   const [net, setNet] = useState({ ssid: '', pass: '' });
+  useEffect(() => {
+    call('wifi.status').then(setStatus).catch(() => {});
+  }, []);
   if (!s) return html`<div class="empty">Loading settings…</div>`;
   const w = s.wifi;
   return html`<div class="page">
     <${PageTitle} title="WiFi" onBack=${() => back(['more', 'settings'])} />
-    <div class="card"><${Action} cls="small" onClick=${async () => setStatus(await call('wifi.status'))}>Show the connection status</${Action}>
-      ${status && html`<${KV} rows=${[['Hotspot', status.apOn ? `${status.apSsid} on ${status.apIp} (${status.apClients} connected)` : 'off'], ['Home WiFi', status.staConnected ? `${status.staSsid}, ${status.staIp} (${status.staRssi} dBm)` : 'not connected']]} />`}</div>
+    ${status && html`<div class="card"><${KV} rows=${[['Telescope’s WiFi', status.apOn ? `${status.apSsid}, ${status.apClients} connected` : 'off'], ['Home WiFi', status.staConnected ? `${status.staSsid} (${status.staRssi} dBm)` : 'not connected']]} /></div>`}
     <div class="card fields">
-      <h3>The telescope’s own hotspot</h3>
+      <h3>The telescope’s own WiFi</h3>
       <p class="small soft">Used in the field. If you change these while connected through it, reconnect your phone with the new name and password.</p>
       <${FieldFor} s=${s} path="wifi.apSsid" label="Name" kind="text" />
       <${Field} type="password" label="Password (8-63 characters)" value=${w.apPass} autocomplete="new-password" onCommit=${(v) => saveSettings({ wifi: { apPass: v } }).catch((e) => toast(e.message, { error: true }))} />
       <${FieldFor} s=${s} path="wifi.apChannel" label="Channel" kind="num" extra=${{ min: 1, max: 11 }} />
-      <${FieldFor} s=${s} path="wifi.apAlways" label="Hotspot always on" kind="bool" extra=${{ help: 'Off = only when the home WiFi is not in range.' }} />
-      <${FieldFor} s=${s} path="wifi.hostname" label="Network name" kind="text" extra=${{ help: 'At home: http://telescope.local (letters, digits, -).' }} />
+      <${FieldFor} s=${s} path="wifi.apAlways" label="Always on" kind="bool" extra=${{ help: 'Off = only when the home WiFi is not in range.' }} />
+      <${FieldFor} s=${s} path="wifi.hostname" label="Name at home" kind="text" extra=${{ help: `At home, open http://${s.wifi.hostname || 'telescope'}.local (letters, digits and -).` }} />
     </div>
     <div class="card fields">
       <h3>Home WiFi</h3>
@@ -320,31 +378,34 @@ export function SettingsScreen({ group }) {
   if (group === 'site') return html`<${SitePage} />`;
   if (group === 'optics') return html`<${OpticsPage} />`;
   if (group === 'wifi') return html`<${WifiPage} />`;
+  if (group === 'sensors') return html`<${SensorsPage} />`;
+  if (group === 'leds') return html`<${LedsPage} />`;
   if (group && GROUPS[group]) return html`<${GenericGroup} id=${group} />`;
   const s = useStore((x) => x.settings);
   return html`<div class="page">
     <${PageTitle} title="Settings" onBack=${() => back(['more'])} />
     ${!s && html`<p class="muted">Connecting…</p>`}
     <ul class="list">
-      <${MenuItem} icon="horizon" title="Location and time" sub=${s?.site?.name || ''} onClick=${() => go(['more', 'settings', 'site'])} />
-      <${MenuItem} icon="eye" title="Telescope and eyepieces" sub=${s ? `${s.optics.aperture} mm f/${(s.optics.focal / s.optics.aperture).toFixed(1)} · ${s.optics.eyepieces[s.optics.eyepiece]?.name || ''}` : ''} onClick=${() => go(['more', 'settings', 'optics'])} />
-      <${MenuItem} icon="scope" title="Mount and drives" sub="Gear ratios, directions, speeds" onClick=${() => go(['more', 'settings', 'mount'])} />
-      <${MenuItem} icon="park" title="Limits and park" onClick=${() => go(['more', 'settings', 'limits'])} />
-      <${MenuItem} icon="bolt" title="Motor currents" sub="Advanced" onClick=${() => go(['more', 'settings', 'motors'])} />
-      <${MenuItem} icon="wifi" title="WiFi" sub=${s?.wifi?.apSsid || ''} onClick=${() => go(['more', 'settings', 'wifi'])} />
-      <${MenuItem} icon="fan" title="Fan and dew heater" onClick=${() => go(['more', 'settings', 'thermal'])} />
-      <${MenuItem} icon="battery" title="Battery" sub=${s?.power?.type || ''} onClick=${() => go(['more', 'settings', 'power'])} />
-      <${MenuItem} icon="led" title="LED radar and lights" onClick=${() => go(['more', 'settings', 'leds'])} />
-      <${MenuItem} icon="apps" title="Other apps (protocols)" onClick=${() => go(['more', 'settings', 'proto'])} />
-      <${MenuItem} icon="wand" title="Setup wizard" sub="Mount checks, step by step" onClick=${() => go(['setup'])} />
-      <${MenuItem} icon="save" title="Backup, restore and update" onClick=${() => go(['more', 'update'])} />
-      <${MenuItem} icon="pulse" title="Diagnostics" onClick=${() => go(['more', 'diag'])} />
+      <${MenuItem} title="Location and time" sub=${s?.site?.name || ''} onClick=${() => go(['more', 'settings', 'site'])} />
+      <${MenuItem} title="Telescope and eyepieces" sub=${s ? `${s.optics.aperture} mm f/${(s.optics.focal / s.optics.aperture).toFixed(1)} · ${s.optics.eyepieces[s.optics.eyepiece]?.name || ''}` : ''} onClick=${() => go(['more', 'settings', 'optics'])} />
+      <${MenuItem} title="Mount and drives" sub="Gear ratios, directions, speeds" onClick=${() => go(['more', 'settings', 'mount'])} />
+      <${MenuItem} title="Limits and park" onClick=${() => go(['more', 'settings', 'limits'])} />
+      <${MenuItem} title="Motor currents" sub="Advanced" onClick=${() => go(['more', 'settings', 'motors'])} />
+      <${MenuItem} title="WiFi" sub=${s?.wifi?.apSsid || ''} onClick=${() => go(['more', 'settings', 'wifi'])} />
+      <${MenuItem} title="Sensors" sub="Mirror and air temperature, battery voltage" onClick=${() => go(['more', 'settings', 'sensors'])} />
+      <${MenuItem} title="Automatic fan and dew heater" onClick=${() => go(['more', 'settings', 'thermal'])} />
+      <${MenuItem} title="Battery" sub=${s?.power ? BATTERIES[s.power.type] || '' : ''} onClick=${() => go(['more', 'settings', 'power'])} />
+      <${MenuItem} title="LED radar" sub="Optional" onClick=${() => go(['more', 'settings', 'leds'])} />
+      <${MenuItem} title="Other apps (protocols)" onClick=${() => go(['more', 'settings', 'proto'])} />
+      <${MenuItem} title="Setup wizard" sub="Mount checks, step by step" onClick=${() => go(['setup'])} />
+      <${MenuItem} title="Backup, restore and update" onClick=${() => go(['more', 'update'])} />
+      <${MenuItem} title="Diagnostics" onClick=${() => go(['more', 'diag'])} />
     </ul>
     <div class="card"><h3>Reset</h3>
       <p class="small soft">Settings back to defaults keeps the WiFi. A factory reset erases everything (alignment, calibration, lists, logbook) and restarts.</p>
       <div class="row-btns">
         <${Action} confirm=${{ title: 'Reset settings?', text: 'All settings go back to the defaults; WiFi stays.', ok: 'Reset' }} onClick=${async () => { const r = await call('settings.reset', { keepNetwork: true }); await refreshSettings(); toast('Settings reset'); return r; }}>Reset settings</${Action}>
-        <${Action} confirm=${{ title: 'Erase everything?', text: 'Settings, WiFi, alignment, calibration, lists and logbook are erased, then the telescope restarts with its own hotspot. Download a backup first if unsure.', ok: 'Erase', danger: true }}
+        <${Action} confirm=${{ title: 'Erase everything?', text: 'Settings, WiFi, alignment, calibration, lists and logbook are erased, then the telescope restarts with its own WiFi. Download a backup first if unsure.', ok: 'Erase', danger: true }}
           onClick=${async () => { await call('system.factoryReset', { confirm: true }); toast('Erasing and restarting…'); }}>Factory reset</${Action}>
       </div>
     </div>

@@ -66,6 +66,21 @@ struct MotorTest {
   bool done = false;
   double encDelta = 0;     // rad
   int64_t stepsDelta = 0;
+  // Safety: the move stops at once if the encoder leaves [guardMin, guardMax] (altitude safe range) or
+  // moves much further than commanded (wrong gear ratio, a runaway).
+  bool guard = false;
+  double guardMin = 0, guardMax = 0;  // rad, encoder frame
+  double expectedRad = 0;             // |commanded| axis motion
+  int clientId = -1;
+  bool stopRequested = false;
+  std::string stopReason;             // "", "stopped", "limit", "runaway", "encoder", "timeout"
+};
+
+// Range capture (setup wizard): the extremes the user moves the axes to by hand.
+struct RangeCapture {
+  bool active = false;
+  bool have = false;
+  double min[2] = {0, 0}, max[2] = {0, 0};  // rad, encoder frame (azimuth unwrapped)
 };
 
 class App {
@@ -166,6 +181,10 @@ class App {
   std::mutex testMu_;
   MotorTest motorTest_;
   std::atomic<bool> motorTestActive_{false};
+  std::mutex rangeMu_;
+  RangeCapture range_;
+  std::atomic<bool> rangeActive_{false};
+  RpcResult startMotorTest(int axis, double deg, double speed, int clientId, int64_t now);
 
   int jogClient_ = -1;
   int64_t bootUs_ = 0;

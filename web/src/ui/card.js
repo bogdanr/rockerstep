@@ -107,23 +107,23 @@ export function ObjectCard({ objKey }) {
   const where = pos
     ? (pos.alt < 0 ? 'Below the horizon' : up ? cap(skyPlace(pos.az, pos.alt)) : `Behind your horizon (${compassWord(pos.az)})`)
     : '';
-  // Rise times of things that are not up are on the button below.
+  // When it is up: its highest point and when it sets. When not: when it rises (no Go button then).
   const times = [];
   if (rts && up) {
     const soon = (t) => t && t > tick && t - tick < 18 * 3600000;
     if (soon(rts.transit) && rts.transit - tick > 20 * 60000) times.push(`highest ${fmtTime(rts.transit)}${rts.maxAlt != null ? ` (${Math.round(rts.maxAlt)}°)` : ''}`);
     if (rts.circumpolar) times.push('never sets here');
     else if (soon(rts.set)) times.push(`sets ${fmtTime(rts.set)}`);
-  }
-  // The main button: Go when it can go there, otherwise why not (no GoTo into the ground or the Sun).
+  } else if (pos && !up) times.push(notUpWords(pos, clear, rts, !!obj.body));
+  // The main action: Go when it can go there. Otherwise no button, just why (no GoTo into the ground or
+  // the Sun): a line of text, or the Sun warning above.
   const offline = live.conn !== 'open';
   let primary = null;
-  if (!isSun) {
-    if (!pos) primary = html`<button class="btn primary big go info" disabled>Set your location to use Go</button>`;
-    else if (!up) primary = html`<button class="btn primary big go info" disabled><${Icon} name="horizon" />${notUpWords(pos, clear, rts, !!obj.body)}</button>`;
-    else if (sunWarn) primary = html`<button class="btn primary big go info" disabled><${Icon} name="sun" />Too close to the Sun</button>`;
-    else if (!live.aligned && !offline) primary = html`<button class="btn primary big go" onClick=${() => { close(); setTimeout(() => go(['align']), 60); }}><${Icon} name="align" />Align first, then Go</button>`;
-    else primary = html`<${Action} cls="primary big go" icon="target" disabled=${offline} onClick=${doGo}>Go to ${obj.title}</${Action}>`;
+  if (!isSun && !sunWarn) {
+    if (!pos) primary = html`<p class="status-line">Set your location in Settings first.</p>`;
+    else if (!up) primary = null;
+    else if (!live.aligned && !offline) primary = html`<button class="btn primary big go" onClick=${() => { close(); setTimeout(() => go(['align']), 60); }}>Align first, then Go</button>`;
+    else primary = html`<${Action} cls="primary big go" disabled=${offline} onClick=${doGo}>Go to ${obj.title}</${Action}>`;
   }
   const canGuide = !isSun && up && !sunWarn;
   const facts = [
@@ -147,39 +147,37 @@ export function ObjectCard({ objKey }) {
         <p class="type-line">${cap(obj.typeText)}${obj.con ? ` in ${conName(obj.con)}` : ''}${obj.rating === 3 ? ' · a must-see' : obj.rating === 2 ? ' · a showpiece' : ''}</p>
         ${obj.typeHelp && html`<p class="small muted">${obj.typeHelp}</p>`}
       </div>
-      ${isSun && html`<div class="warn-box"><b>Never point the telescope at the Sun.</b><p class="soft small">Without a certified solar filter over the front of the tube, sunlight through the telescope or finder blinds instantly and permanently. Go is disabled.</p></div>`}
+      ${isSun && html`<div class="warn-box danger"><b>Never point the telescope at the Sun.</b><p class="soft small">Without a certified solar filter over the front of the tube, sunlight through the telescope or finder blinds instantly and permanently. Go is disabled.</p></div>`}
       ${pos && html`<div class="where">
         <${SkyDot} az=${pos.az} alt=${pos.alt} size=${84} scope=${live.aligned ? { az: live.az, alt: live.alt } : null} horizon=${horizon.points?.length || horizon.flat ? horizon : null} />
         <div class="w-text"><b>${where}</b><span>${pos.alt >= 0 ? `${Math.round(pos.alt)}° up` : ''}${times.length ? `${pos.alt >= 0 ? ' · ' : ''}${times.join(' · ')}` : ''}</span></div>
       </div>`}
       <p class="note">${obj.note}</p>
       <div class="facts">${facts.map(([v, k]) => html`<div class="fact"><b>${v}</b><span>${k}</span></div>`)}</div>
-      ${sunWarn && html`<div class="warn-box"><b>Close to the Sun.</b><p class="soft small">Wait until the Sun has set: the telescope could sweep across it.</p></div>`}
+      ${sunWarn && html`<div class="warn-box danger"><b>Too close to the Sun to go there now.</b><p class="soft small">Wait until the Sun has set: the telescope could sweep across it.</p></div>`}
       ${isTarget && live.target.dist != null && html`<div class="card center">
         ${live.slewing ? html`<b>Moving… ${fmtAngle(live.target.dist)} to go</b>` : live.target.inField ? html`<b>In the eyepiece${live.state === 'tracking' ? ', tracking' : ''}.</b>` : html`<b>${fmtAngle(live.target.dist)} from the target</b>`}
       </div>`}
       <div class="actions">
         ${primary}
-        ${canGuide && html`<${Action} icon="radar" disabled=${offline || !live.aligned} onClick=${doGuide}>Guide me</${Action}>`}
-        <button class="btn" onClick=${() => { close(); setTimeout(() => go(['chart'], { c: obj.key }), 60); }}><${Icon} name="chart" />On the chart</button>
-        <${Action} icon=${inList ? 'check' : 'plus'} onClick=${() => toggleInList(obj.key)}>${inList ? 'In my list' : 'Add to my list'}</${Action}>
-        ${!isSun && html`<button class="btn" onClick=${() => setSeenForm(true)}><${Icon} name="eye" />${seenAt ? 'Seen again' : 'I saw it'}</button>`}
+        ${canGuide && html`<${Action} disabled=${offline || !live.aligned} onClick=${doGuide}>Guide me</${Action}>`}
+        <button class="btn" onClick=${() => { close(); setTimeout(() => go(['chart'], { c: obj.key }), 60); }}>On the chart</button>
+        <${Action} onClick=${() => toggleInList(obj.key)}>${inList ? 'Remove from my list' : 'Add to my list'}</${Action}>
+        ${!isSun && html`<button class="btn" onClick=${() => setSeenForm(true)}>${seenAt ? 'Seen again' : 'I saw it'}</button>`}
       </div>
       ${seenAt && html`<p class="small muted">In your logbook: seen ${fmtDate(seenAt)}.</p>`}
       ${seenForm && html`<${SeenForm} obj=${obj} onDone=${() => setSeenForm(false)} />`}
-      ${!live.aligned && canGuide && html`<p class="small muted">Go and Guide me need the telescope to be aligned on the sky (Align tab, about 2 minutes).</p>`}
     </div>
   </${Sheet}>`;
 }
 
 const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 
-// "Below the horizon · rises 02:37", "... · visible from 04:56" (when your recorded horizon hides it
-// until then), "Behind your horizon · visible from 23:10", "... · never rises here".
+// Under "Below the horizon" / "Behind your horizon": "rises 02:37", "visible from 04:56" (when your
+// recorded horizon hides it until then), "never rises here".
 function notUpWords(pos, clear, rts, moving) {
   const below = pos.alt < 0;
-  const head = below ? 'Below the horizon' : 'Behind your horizon';
-  if (clear.t) return `${head} · ${below && !clear.yours ? 'rises' : 'visible from'} ${fmtTime(clear.t)}`;
-  if (below && rts?.never) return `${head} · never rises here`;
-  return `${head} · ${moving ? 'not up in the next day' : 'stays behind your horizon'}`;
+  if (clear.t) return `${below && !clear.yours ? 'rises' : 'visible from'} ${fmtTime(clear.t)}`;
+  if (below && rts?.never) return 'never rises here';
+  return moving ? 'not up in the next day' : 'stays behind your horizon';
 }

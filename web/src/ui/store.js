@@ -20,7 +20,9 @@ export const store = {
 function loadPrefs() {
   const def = { theme: 'night', dim: 0.85, vibrate: true, chartLabels: true, chartDso: true, chartLines: true };
   try {
-    return { ...def, ...JSON.parse(localStorage.getItem('dob.prefs') || '{}') };
+    const p = { ...def, ...JSON.parse(localStorage.getItem('dob.prefs') || '{}') };
+    if (p.theme !== 'night' && p.theme !== 'dark') p.theme = p.theme === 'day' ? 'dark' : 'night';
+    return p;
   } catch (e) {
     return def;
   }
@@ -81,12 +83,21 @@ export function setPrefs(patch) {
   applyTheme(prefs);
 }
 
+// The theme on screen: the user's choice ('night' = red, or 'dark'), unless a screen forces one
+// (the setup wizard is always Dark: it is done in daylight, not just before observing).
+let forced = null;
+export function forceTheme(theme) {
+  if (forced === theme) return;
+  forced = theme;
+  applyTheme();
+}
 export function applyTheme(prefs = store.prefs) {
+  const theme = forced || (prefs.theme === 'dark' ? 'dark' : 'night');
   const root = document.documentElement;
-  root.className = prefs.theme === 'day' ? 'day' : 'night';
+  root.className = theme;
   root.style.setProperty('--dim', String(prefs.dim ?? 0.85));
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', prefs.theme === 'day' ? '#f1ede4' : '#000000');
+  if (meta) meta.setAttribute('content', '#000000');
 }
 
 let toastTimer = 0;

@@ -173,9 +173,9 @@ export function FindScreen() {
       </label>
       ${!q && html`<${Chips} value=${mode} onChange=${setMode} options=${[['tonight', 'Tonight'], ['lists', 'My list & logbook']]} />`}
     </div>
-    ${!site && html`<div class="page"><div class="card"><h2>Where are you?</h2><p class="soft">Set your location so the app knows what is above your horizon.</p>
+    ${!site && html`<div class="page"><div class="card"><h2>Where are you?</h2><p class="soft">Your location decides which part of the sky is above you.</p>
       <button class="btn primary" onClick=${() => go(['more', 'settings', 'site'])}>Set location</button></div></div>`}
-    ${site && !cat && html`<div class="empty">${catStatus === 'error' ? `Could not load the sky catalogue (${store.catError}). Retrying…` : 'Loading the sky catalogue…'}</div>`}
+    ${site && !cat && html`<div class="empty">${catStatus === 'error' ? 'Could not load the star and object lists from the telescope. Trying again…' : 'Loading the star and object lists…'}</div>`}
     ${site && cat && (q ? html`<${SearchResults} cat=${cat} site=${site} query=${q} />` : mode === 'tonight' ? html`<${Tonight} cat=${cat} site=${site} />` : html`<${Lists} cat=${cat} site=${site} />`)}
   </div>`;
 }

@@ -21,6 +21,7 @@ struct AxisSettings {
   double maxSpeed = 5.0;       // deg/s
   double accel = 2.0;          // deg/s^2
   bool limits = false;         // altitude: true
+  bool rangeMeasured = false;  // limits come from the wizard's range capture (motor moves need it)
   double limitMin = -5, limitMax = 90;  // degrees (encoder frame)
   bool switchEnabled = false;  // drive-engaged switch on X-MIN / Y-MIN
   bool switchEngagedLow = true;  // switch closed (input low) = drive engaged
@@ -53,7 +54,7 @@ struct Settings {
   double parkAz = 0;
   double horizonAlt = 0;
   double guideRate = 0.5;            // x sidereal
-  double jog[4] = {2, 16, 240, 0};   // x sidereal; 0 = maximum speed
+  double jog[4] = {4, 16, 240, 0};   // x sidereal; 0 = maximum speed
   // Optics
   double aperture = 406, focal = 1829;
   std::vector<Eyepiece> eyepieces;

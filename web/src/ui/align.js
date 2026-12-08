@@ -22,6 +22,12 @@ export function accuracyText(rms, fieldRadius, epName) {
   return `${a}: objects will land close to the field; centre them with the arrows, then sync to improve.`;
 }
 
+function Choice({ title, text, onClick, disabled }) {
+  return html`<button class="choice" disabled=${disabled} onClick=${onClick}>
+    <span><b>${title}</b>${text && html`<span>${text}</span>`}</span><span class="chev"><${Icon} name="chev" size="18" /></span>
+  </button>`;
+}
+
 function useAlignState() {
   return useStore((s) => ({
     a: s.align, st: s.st?.align, aligned: !!s.st?.align?.aligned, conn: s.conn.status,
@@ -39,7 +45,7 @@ function Summary() {
     text = 'The telescope knows its own angles, but not yet where the sky is. Aligning takes about two minutes, once per night.';
   } else if (pts.length === 0) {
     title = 'Aligned from last time';
-    text = 'Using the saved orientation (same spot). Check it: go to a bright star; if it is not centred, centre it and add it with “I know which star this is”.';
+    text = 'Check it on a bright star: if the star is not centred, centre it and add it with “I know which star this is”.';
   } else if (pts.length === 1) {
     title = `Aligned on ${pts[0].name}`;
     text = 'One star is enough near that star. Add a second star for the whole sky.';
@@ -50,7 +56,7 @@ function Summary() {
   return html`<div class="card">
     <h2>${title}</h2>
     <p class="soft">${text}</p>
-    ${a && aligned && a.tilt != null && pts.length >= 2 && html`<p class="small muted">The base is tilted ${fmtDeg(a.tilt)} from level${a.tilt > 4 ? ': that is a lot; check the identification or level the base' : ''}${a.calibrated ? ' · sky calibration in use' : ''}.</p>`}
+    ${a && aligned && a.tilt != null && a.tilt > 4 && pts.length >= 2 && html`<p class="small muted">The base is tilted ${fmtDeg(a.tilt)} from level: that is a lot. Check the identification, or level the base.</p>`}
   </div>`;
 }
 
@@ -74,7 +80,7 @@ function PointList() {
           }
         }}><${Icon} name="trash" size="20" /></button></td></tr>`)}
     </tbody></table>
-    <p class="small muted" style="margin-top:6px">“Off by” is how far each star is from where the fitted alignment puts it. A star far off the others was probably centred badly or misidentified: remove it.</p>
+    <p class="small muted" style="margin-top:6px">A star much further off than the others was probably centred badly or misidentified: remove it.</p>
   </div>`;
 }
 
@@ -94,26 +100,18 @@ function Overview() {
   return html`<div class="page">
     <${PageTitle} title="Align" />
     <${Summary} />
-    ${a?.sameSpotAvailable && n === 0 && html`<button class="choice" disabled=${disabled} onClick=${same}>
-      <span class="glyph"><${Icon} name="park" /></span>
-      <span><b>Same spot as last time</b><span>The telescope stands exactly where it stood last time (marks on the floor, same patio slab). No stars needed.</span></span>
-    </button>`}
-    <button class=${'choice' + (n < 2 ? ' recommended' : '')} disabled=${disabled} onClick=${() => go(['align', 'two'])}>
-      <span class="glyph"><${Icon} name="star" /></span>
-      <span><b>Align on two bright stars${n < 2 ? html`<span class="tag">start here</span>` : ''}</b><span>No names needed: centre any bright star, then another one far from it. The app works out which stars they are.</span></span>
-    </button>
-    ${n >= 1 && html`<button class=${'choice' + (n === 2 ? ' recommended' : '')} disabled=${disabled} onClick=${() => go(['align', 'third'])}>
-      <span class="glyph"><${Icon} name="plus" /></span>
-      <span><b>Add a third star for better accuracy${n === 2 ? html`<span class="tag">recommended</span>` : ''}</b><span>The telescope goes near a suggested star, you centre it. A third star also corrects the altitude zero.</span></span>
-    </button>`}
-    <button class="choice" disabled=${disabled} onClick=${() => go(['align', 'known'])}>
-      <span class="glyph"><${Icon} name="eye" /></span>
-      <span><b>I know which star this is</b><span>Pick the star you have centred from a short list of bright stars.</span></span>
-    </button>
+    <div class="choices">
+      ${n < 2 && html`<${Choice} disabled=${disabled} onClick=${() => go(['align', 'two'])} title="Align on two bright stars"
+        text="No names needed: centre any bright star, then a second one far from it." />`}
+      ${n >= 1 && html`<${Choice} disabled=${disabled} onClick=${() => go(['align', 'third'])} title=${n === 1 ? 'Add a second star' : n === 2 ? 'Add a third star' : 'Add another star'}
+        text=${n === 2 ? 'The telescope goes near a suggested star and you centre it. A third star improves the accuracy and corrects the altitude zero.' : 'The telescope goes near a suggested star and you centre it.'} />`}
+      ${a?.sameSpotAvailable && n === 0 && html`<${Choice} disabled=${disabled} onClick=${same} title="Same spot as last time"
+        text="The telescope stands exactly where it stood last time (marks on the floor). No stars needed." />`}
+      <${Choice} disabled=${disabled} onClick=${() => go(['align', 'known'])} title="I know which star this is" text="Pick the star you have centred from a list of bright stars." />
+    </div>
     <${PointList} />
-    ${(n > 0 || st?.aligned) && html`<${Action} cls="quiet" icon="trash" confirm=${{ title: 'Start over?', text: 'This forgets tonight’s alignment stars. The saved “same spot” alignment and the sky calibration stay.', ok: 'Start over' }}
+    ${(n > 0 || st?.aligned) && html`<${Action} cls="quiet" confirm=${{ title: 'Start over?', text: 'This forgets tonight’s alignment stars. The alignment saved for this spot and the sky calibration stay.', ok: 'Start over' }}
       onClick=${async () => { await call('align.clear'); await refreshAlign(); }}>Start over</${Action}>`}
-    <p class="small muted">Tip: alignment stars far apart (60-120°) and not too low give the best result. Precise centring matters: use a high-power eyepiece if you have one.</p>
   </div>`;
 }
 
@@ -159,22 +157,20 @@ function TwoStars() {
       <${PageTitle} title="Aligned" onBack=${() => back(['align'])} />
       <div class="card"><h2>${done.names.join(' and ')}</h2>
         <p class="soft">${accuracyText(store.align?.rms, ep.radius, ep.name)}</p></div>
-      <button class="choice recommended" onClick=${() => go(['align', 'third'])}><span class="glyph"><${Icon} name="plus" /></span>
-        <span><b>Add a third star</b><span>Strongly suggested: it checks the first two and also corrects the altitude zero.</span></span></button>
+      <div class="choices"><${Choice} onClick=${() => go(['align', 'third'])} title="Add a third star" text="It checks the first two and corrects the altitude zero." /></div>
       <button class="btn wide" onClick=${() => go(['find'])}>Find something to look at</button>
     </div>`;
   }
   return html`<div class="page">
     <${PageTitle} title="Two bright stars" onBack=${() => back(['align'])} />
     ${step < want && html`<div class="card">
-      <p class="muted small">Star ${step + 1} of ${want}</p>
-      <h2>${step === 0 ? 'Point at any bright star' : step === 1 ? 'Now a second bright star, far from the first' : 'One more bright star, away from the other two'}</h2>
+      <h2>${step === 0 ? `Star 1 of ${want}: any bright star` : step === 1 ? `Star 2 of ${want}: a second bright star, far from the first` : 'Star 3: one more, away from the other two'}</h2>
       <p class="soft">${step === 0
-        ? 'Choose one of the brightest stars you can see (a bright planet works too). Centre it in the eyepiece, then tap the button.'
-        : 'Best 60-120° away from the first one. Centre it in the eyepiece, then tap the button.'}</p>
+        ? 'Choose one of the brightest stars you can see (a bright planet works too) and centre it in the eyepiece.'
+        : 'Best 60-120° away from the first one. Centre it in the eyepiece.'}</p>
       ${!free ? html`<${Pad} small=${true} />` : html`<p class="small muted">Drives are free: push the tube by hand.</p>`}
       <${Action} cls="primary big wide" disabled=${conn !== 'open'} onClick=${capture}>It’s in the middle</${Action}>
-      ${caps.length > 0 && html`<p class="small muted">${caps.map((c, k) => `Star ${k + 1}: ${fmtDeg(c.mAlt, 0)} up, captured ${fmtTime(c.t)}`).join(' · ')}</p>`}
+      ${caps.length > 0 && html`<p class="small muted">${caps.map((c, k) => `Star ${k + 1} at ${fmtDeg(c.mAlt, 0)} up`).join(' · ')}</p>`}
     </div>`}
     ${sep != null && sep < 15 && !done && html`<div class="warn-box"><b>These two stars are only ${Math.round(sep)}° apart.</b>
       <p class="soft small">The alignment will be weak away from them. Better: pick a second star further away.</p>
@@ -184,8 +180,7 @@ function TwoStars() {
       <p class="soft">These two pointings do not match any pair of bright stars. Check that the location and time are right and that the altitude zero is set (Settings → Setup), then try again with the brightest stars.</p>
       <button class="btn" onClick=${() => { setCaps([]); setRes(null); }}>Try again</button></div>`}
     ${res && res.ranked.length > 0 && (res.confident ? html`<div class="card">
-        <p class="muted small">Found</p>
-        <h2>${res.ranked[0].stars.map((s) => s.name).join(' and ')}</h2>
+        <h2>Found ${res.ranked[0].stars.map((s) => s.name).join(' and ')}</h2>
         <p class="soft small">${res.ranked[0].stars.map((s, k) => `${s.name}: ${placeOf(s, k, site)}`).join(' · ')}</p>
         <${Action} cls="primary big wide" onClick=${() => apply(res.ranked[0].stars)}>Yes, align</${Action}>
         <button class="btn quiet wide" onClick=${() => setShowAlt(!showAlt)}>Not right? Show other matches</button>
@@ -194,8 +189,7 @@ function TwoStars() {
         <p class="soft">${caps.length >= 3 ? 'Pick the right one.' : 'Pick the right pair, or add a third star and the app will decide.'}</p>
       </div>`)}
     ${res && res.ranked.length > 0 && (!res.confident || showAlt) && html`<div>
-      ${res.ranked.slice(0, 3).map((r) => html`<button class="choice" style="margin-top:8px" onClick=${() => apply(r.stars)}>
-        <span><b>${r.stars.map((s) => s.name).join(', ')}</b><span>${r.stars.map((s, k) => placeOf(s, k, site)).join(' · ')}</span></span></button>`)}
+      <div class="choices">${res.ranked.slice(0, 3).map((r) => html`<${Choice} onClick=${() => apply(r.stars)} title=${r.stars.map((s) => s.name).join(', ')} text=${r.stars.map((s, k) => placeOf(s, k, site)).join(' · ')} />`)}</div>
       ${!res.confident && caps.length < 3 && html`<p class="small muted" style="margin-top:10px">Or centre a third bright star above to decide automatically.</p>`}
     </div>`}
   </div>`;
@@ -222,8 +216,8 @@ function Third() {
   }, [cat, site, tick, a]);
   return html`<div class="page">
     <${PageTitle} title="Add a star" onBack=${() => back(['align'])} />
-    ${!chosen && html`<p class="lead">Pick a star: the telescope goes near it${free ? ' (drives are free: you will push using the radar)' : ''}. Then you centre it and tap “Centred”.</p>`}
-    ${!chosen && list.map((s) => html`<button class="choice" key=${s.name} onClick=${async () => {
+    ${!chosen && html`<p class="lead">Pick a star: the telescope goes near it${free ? ' (the drives are free: the radar shows where to push)' : ''}. Then centre it.</p>`}
+    ${!chosen && html`<div class="choices">${list.map((s) => html`<button class="choice" key=${s.name} onClick=${async () => {
       try {
         if (free) await call('mount.target', { ra: s.ra, dec: s.dec, pmra: s.pmra || 0, pmdec: s.pmdec || 0, name: s.name, radar: true });
         else await call('mount.goto', { ra: s.ra, dec: s.dec, pmra: s.pmra || 0, pmdec: s.pmdec || 0, name: s.name });
@@ -232,7 +226,7 @@ function Third() {
         toast(e.message, { error: true });
       }
     }}><${SkyDot} az=${s.az} alt=${s.alt} size=${44} />
-      <span><b>${s.name}</b><span>${skyPlace(s.az, s.alt)} · ${fmtMag(s.mag)} · ${Math.round(s.far)}° from your other stars</span></span></button>`)}
+      <span><b>${s.name}</b><span>${skyPlace(s.az, s.alt)} · ${fmtMag(s.mag)} · ${Math.round(s.far)}° from your other stars</span></span></button>`)}</div>`}
     ${!chosen && cat && list.length === 0 && html`<div class="empty">No suitable bright star right now. Use “I know which star this is” instead.</div>`}
     ${chosen && html`<${CentreAndAdd} star=${chosen} free=${free} conn=${conn} onDone=${() => setChosen(null)} />`}
   </div>`;
@@ -245,7 +239,7 @@ function CentreAndAdd({ star, free, conn, onDone }) {
     <div class="row-btns"><button class="btn" onClick=${onDone}>Add another</button><button class="btn primary" onClick=${() => go(['find'])}>Done</button></div></div>`;
   return html`<div class="card">
     <h2>Centre ${star.name}</h2>
-    <p class="soft">${t.slewing ? 'The telescope is moving…' : `It should be in or near the eyepiece field. Centre it ${free ? 'by hand' : 'with the arrows'}, then tap Centred.`}</p>
+    <p class="soft">${t.slewing ? 'The telescope is moving…' : `It should be in or near the eyepiece field. Centre it ${free ? 'by hand' : 'with the arrows'}.`}</p>
     ${!free && html`<${Pad} small=${true} />`}
     <${Action} cls="primary big wide" disabled=${conn !== 'open' || t.slewing} onClick=${async () => {
       const r = await call('align.add', { ra: star.ra, dec: star.dec, pmra: star.pmra || 0, pmdec: star.pmdec || 0, name: star.name });
@@ -279,7 +273,7 @@ function Known() {
     <div class="row-btns"><button class="btn" onClick=${() => { setAdded(null); setChosen(null); }}>Add another</button><button class="btn primary" onClick=${() => go(['find'])}>Done</button></div></div></div>`;
   return html`<div class="page">
     <${PageTitle} title="I know this star" onBack=${() => back(['align'])} />
-    ${!chosen && html`<p class="lead">Centre the star in the eyepiece, then pick it. Stars nearest to the telescope’s current height are first.</p>`}
+    ${!chosen && html`<p class="lead">Centre the star in the eyepiece, then pick it from the list.</p>`}
     ${!chosen && html`<${Chips} value=${dir} onChange=${setDir} options=${[...(aligned ? [['near', 'Near the telescope']] : []), ['all', 'Everywhere'], ['N', 'North'], ['E', 'East'], ['S', 'South'], ['W', 'West']]} />`}
     ${!chosen && html`<div>${list.map((s) => html`<button class="obj" key=${s.name} onClick=${() => setChosen(s)}>
       <${SkyDot} az=${s.az} alt=${s.alt} scope=${aligned ? { az, alt } : null} />
@@ -288,7 +282,7 @@ function Known() {
       ${cat && list.length === 0 && html`<div class="empty">No bright star in that direction. Try “Everywhere”.</div>`}</div>`}
     ${chosen && html`<div class="card">
       <h2>${chosen.name}</h2>
-      <p class="soft">Make sure ${chosen.name} is in the middle of the eyepiece${free ? '' : ' (use the arrows)'}, then tap the button.</p>
+      <p class="soft">Make sure ${chosen.name} is in the middle of the eyepiece${free ? '' : ' (use the arrows)'}.</p>
       ${!free && html`<${Pad} small=${true} />`}
       <${Action} cls="primary big wide" disabled=${conn !== 'open'} onClick=${async () => {
         const r = await call('align.add', { ra: chosen.ra, dec: chosen.dec, pmra: chosen.pmra || 0, pmdec: chosen.pmdec || 0, name: chosen.name });

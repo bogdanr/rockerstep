@@ -6,7 +6,7 @@ import { store, useStore } from './store.js';
 import { call } from './conn.js';
 import { search } from '../lib/search.js';
 import { keyOfRef, resolveKey } from './objects.js';
-import { siteOf } from './data.js';
+import { siteOf, saveSettings } from './data.js';
 
 // Wait until the simulator's "hand" has finished a sim.push / sim.pushTo.
 async function handIdle(timeoutMs = 90000) {
@@ -21,6 +21,8 @@ async function handIdle(timeoutMs = 90000) {
 
 export const dobSim = {
   call,
+  // Change settings through the app (its copy updates too): dobSim.saveSettings({axes: [{}, {motorReverse: true}]})
+  saveSettings,
   state: (a = {}) => call('sim.state', a),
   // Move the telescope by hand onto a J2000 position and wait until it is there.
   pushTo: async (ra, dec) => {

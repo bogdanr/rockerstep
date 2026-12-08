@@ -102,6 +102,7 @@ json::Value toJson(const Settings& s, bool secrets) {
     o.set("maxSpeed", a.maxSpeed);
     o.set("accel", a.accel);
     o.set("limits", a.limits);
+    o.set("rangeMeasured", a.rangeMeasured);
     o.set("limitMin", a.limitMin);
     o.set("limitMax", a.limitMax);
     o.set("switchEnabled", a.switchEnabled);
@@ -243,8 +244,9 @@ bool applyJson(Settings& s, const json::Value& j, std::string& err) {
       getNum(o, "maxSpeed", a.maxSpeed, 0.1, 20);
       getNum(o, "accel", a.accel, 0.1, 20);
       getBool(o, "limits", a.limits);
-      getNum(o, "limitMin", a.limitMin, -90, 100);
-      getNum(o, "limitMax", a.limitMax, -90, 100);
+      getBool(o, "rangeMeasured", a.rangeMeasured);
+      getNum(o, "limitMin", a.limitMin, -90, 179);  // altitude can pass straight up (over the top: up to 180)
+      getNum(o, "limitMax", a.limitMax, -90, 179);
       if (a.limitMax < a.limitMin + 1) a.limitMax = a.limitMin + 1;
       getBool(o, "switchEnabled", a.switchEnabled);
       getBool(o, "switchEngagedLow", a.switchEngagedLow);

@@ -205,6 +205,18 @@ void App::motionTick() {
   double rates[2];
   mount_.motionTick(now, enc, ok, steps, rates);
 
+  if (rangeActive_.load(std::memory_order_acquire)) {
+    std::lock_guard<std::mutex> lk(rangeMu_);
+    if (range_.active && ok[0] && ok[1]) {
+      for (int i = 0; i < 2; i++) {
+        if (!range_.have) range_.min[i] = range_.max[i] = enc[i];
+        range_.min[i] = std::min(range_.min[i], enc[i]);
+        range_.max[i] = std::max(range_.max[i], enc[i]);
+      }
+      range_.have = true;
+    }
+  }
+
   if (motorTestActive_.load(std::memory_order_acquire)) {
     std::lock_guard<std::mutex> lk(testMu_);
     MotorTest& t = motorTest_;
@@ -214,7 +226,15 @@ void App::motionTick() {
       int64_t remaining = std::llabs(t.steps) - std::llabs(moved);
       double elapsed = static_cast<double>(now - t.startUs) * 1e-6;
       const double acc = 2000.0;  // steps/s^2
-      if (remaining <= 0 || elapsed > 120.0 || !ok[ax]) {
+      double encMoved = std::fabs(enc[ax] - t.startEnc);
+      const char* why = nullptr;
+      if (t.stopRequested) why = "stopped";
+      else if (!ok[ax]) why = "encoder";
+      else if (elapsed > 120.0) why = "timeout";
+      else if (t.guard && (enc[ax] < t.guardMin || enc[ax] > t.guardMax)) why = "limit";
+      else if (encMoved > 1.5 * t.expectedRad + 2.0 * kDeg) why = "runaway";
+      if (why) t.stopReason = why;
+      if (remaining <= 0 || why) {
         t.active = false;
         t.stepsDelta = moved;
         t.startUs = now;  // settling timer
@@ -734,11 +754,58 @@ json::Value App::diagnostics() {
   return r;
 }
 
+RpcResult App::startMotorTest(int axis, double deg, double speed, int clientId, int64_t now) {
+  if (!enc_[axis].ok()) return RpcResult::err("NO_ENCODER", motion::errText(motion::Err::NoEncoder));
+  if (motorTestActive_.load()) return RpcResult::err("BUSY", "A motor is still moving. Wait for it, or press Stop.");
+  Settings s = settings();
+  const AxisSettings& ax = s.axis[axis];
+  double pos = enc_[axis].angle();
+  MotorTest t;
+  if (axis == 1) {
+    // The tube must never be driven into the ground board or past the zenith: altitude moves need the
+    // measured safe range, may not end outside it, and stop at once if the encoder leaves it (also when
+    // the motor turns the wrong way round).
+    if (!ax.limits || !ax.rangeMeasured) return RpcResult::err("NO_LIMITS", "Measure the safe altitude range first.");
+    double lo = ax.limitMin * kDeg, hi = ax.limitMax * kDeg;
+    if (pos < lo || pos > hi)
+      return RpcResult::err("OUT_OF_LIMITS", "Move the tube by hand into the safe range first.");
+    double end = pos + deg * kDeg;
+    if (end < lo || end > hi)
+      return RpcResult::err("OUT_OF_LIMITS",
+                            deg > 0 ? "Not enough room above: lower the tube first." : "Not enough room below: raise the tube first.");
+    t.guard = true;
+    t.guardMin = lo;
+    t.guardMax = hi;
+  }
+  mount_.stop();
+  std::lock_guard<std::mutex> lk(testMu_);
+  t.active = true;
+  t.axis = axis;
+  // `deg` is in axis degrees with the current motor-direction setting; if that setting is wrong the axis
+  // moves the other way, which the result reports (and the altitude guard catches).
+  t.steps = static_cast<int64_t>(std::llround(deg * ax.stepsPerDeg())) * (ax.motorReverse ? -1 : 1);
+  t.rate = speed * ax.stepsPerDeg();
+  t.startSteps = hal_.stepperPosition(axis);
+  t.startEnc = pos;
+  t.startUs = now;
+  t.expectedRad = std::fabs(deg) * kDeg;
+  t.clientId = clientId;
+  motorTest_ = t;
+  motorTestActive_ = true;
+  json::Value r = json::Value::object();
+  r.set("steps", static_cast<double>(t.steps));
+  r.set("speed", speed);
+  return RpcResult::okv(r);
+}
+
 void App::clientGone(int clientId) {
   if (clientId == jogClient_) {
     mount_.jog(0, 0);
     jogClient_ = -1;
   }
+  // A wizard motor move stops when the page that started it goes away.
+  std::lock_guard<std::mutex> lk(testMu_);
+  if (motorTest_.active && motorTest_.clientId == clientId) motorTest_.stopRequested = true;
 }
 
 }  // namespace dob::app

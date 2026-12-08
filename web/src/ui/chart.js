@@ -31,11 +31,9 @@ const loadView = () => {
 function palette() {
   const cs = getComputedStyle(document.documentElement);
   const v = (n) => cs.getPropertyValue(n).trim();
-  const day = document.documentElement.classList.contains('day');
   return {
-    day, bg: v('--sky-chart-bg') || '#000', ink1: v('--ink-1'), ink2: v('--ink-2'), ink3: v('--ink-3'), ink4: v('--ink-4'),
-    rule1: v('--rule-1'), rule2: v('--rule-2'), ground: v('--chart-ground') || (day ? '#a99d86' : '#2a0000'), red: v('--red'),
-    star: day ? '#1c1915' : v('--ink-1'),
+    bg: v('--sky-chart-bg') || '#000', ink1: v('--ink-1'), ink2: v('--ink-2'), ink3: v('--ink-3'), ink4: v('--ink-4'),
+    rule1: v('--rule-1'), rule2: v('--rule-2'), ground: v('--chart-ground') || '#2a0000', red: v('--accent'), star: v('--ink-1'),
   };
 }
 
@@ -444,7 +442,7 @@ function draw(ctx, v, P) {
   const g = groundShape(p, H);
   if (g.all || g.loops.length) {
     ctx.save();
-    ctx.globalAlpha = P.day ? 0.5 : 0.72;
+    ctx.globalAlpha = 0.72;
     ctx.fillStyle = P.ground;
     ctx.beginPath();
     if (g.all || g.invert) ctx.rect(0, 0, w, h);
