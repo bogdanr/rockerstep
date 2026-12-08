@@ -297,6 +297,12 @@ Err Mount::gotoAltAz(double az, double altTrue) {
 
 Err Mount::setTarget(double raJ, double decJ, double pmra, double pmdec, const std::string& name) {
   std::lock_guard<std::mutex> lk(mu_);
+  if (time_.valid()) {  // never guide anyone (push-to, LED radar) toward the Sun either
+    astro::Frame f = astro::makeFrame(site_, time_.utc(lastPlannerUs_));
+    double raApp, decApp;
+    astro::j2000ToApparent(f, wrap2Pi(raJ), decJ, pmra, pmdec, raApp, decApp);
+    if (sunDistanceLocked(f, raApp, decApp) < kSunAvoid) return Err::NearSun;
+  }
   pushSky_ = SkyTarget{};
   pushSky_.raJ = wrap2Pi(raJ);
   pushSky_.decJ = decJ;

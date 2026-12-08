@@ -21,7 +21,8 @@ by the IDF component manager on the first build.
 Close anything that uses the serial port (e.g. a serial monitor), then:
 
 ```sh
-idf.py -p /dev/ttyUSB0 flash          # bootloader + partition table + firmware, erases nothing else
+idf.py -p /dev/ttyUSB0 erase-flash    # first time only: removes the old firmware's settings areas
+idf.py -p /dev/ttyUSB0 flash          # bootloader + partition table + firmware
 ```
 
 or with esptool alone (what `idf.py flash` runs; offsets from `partitions.csv`):
@@ -33,8 +34,10 @@ esptool --chip esp32 -p /dev/ttyUSB0 -b 460800 write-flash --flash-mode dio --fl
 ```
 
 The first flash replaces OnStepX completely (new partition table). Later updates go through the web
-interface (Settings > Firmware update): the new firmware must run for 30 s before it confirms itself;
-if it crashes or hangs before that, the board goes back to the previous version at the next restart.
+interface (Settings > Firmware update). A new firmware confirms itself once it has run for 30 s and
+the web page has connected to it; if it crashes, hangs or cannot be reached before that, the board
+goes back to the previous version at the next restart. (Updates are refused until the running
+firmware has confirmed itself.) The QEMU build is named `dobctl-qemu` and is refused by the board.
 
 `idf.py -p /dev/ttyUSB0 monitor` shows the log (115200 baud).
 
@@ -69,7 +72,7 @@ emulated Ethernet. Everything else is the real firmware: FreeRTOS tasks, lwIP so
 firmware updates with rollback.
 
 ```sh
-tools/qemu.sh build     # idf.py -B build-qemu with sdkconfig.defaults + sdkconfig.qemu
+tools/qemu.sh build     # idf.py -B build-qemu with sdkconfig.defaults + sdkconfig.qemu -> dobctl-qemu.bin
 tools/qemu.sh run       # QEMU with HTTP on localhost:18080, Alpaca 11111, LX200 4030 / 9999
 DOB_TARGET=127.0.0.1:http=18080,alpaca=11111,lx200=4030,lx200b=9999 DOB_TIME_SCALE=10 node --test tests/e2e/
 ```

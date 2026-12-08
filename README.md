@@ -37,6 +37,7 @@ battery to an ESP32 pin**; the encoders and the air sensor run on 3.3 V.
 ### Board preparation (as for OnStepX)
 - Factory UART jumper caps (GPIO21/22 → driver UART) and the DIAG jumper caps: **off**.
 - The wire from the Z-MIN signal pin (GPIO15) to M-TX: **keep** (the drivers are programmed over it).
+  Leave the Z-MIN connector (P12) itself **empty**: a probe or switch there would pull that line down.
 - A wire from M-RX to Y-MIN, if you added one for read-back tests: **remove** (Y-MIN is the altitude
   drive-switch input).
 
@@ -84,13 +85,15 @@ on the axis, 0.5–1.5 mm from the chip; the web interface shows "weak magnet" i
 
 ## First flash
 
-Build (or take the released binaries), then flash over USB — see `platform/esp32/README.md`:
+Build (or take the released binaries), then flash over USB — see `platform/esp32/README.md`. The
+first time, erase the whole flash: OnStepX/Marlin leave their own data where this firmware keeps its
+WiFi calibration and settings.
 
 ```sh
-cd platform/esp32 && idf.py -p /dev/ttyUSB0 flash
+cd platform/esp32
+idf.py -p /dev/ttyUSB0 erase-flash     # first time only (keep your full-flash backup to go back)
+idf.py -p /dev/ttyUSB0 flash
 ```
-
-This replaces OnStepX/Marlin completely. Keep your old backups to go back.
 
 ## First start
 
@@ -117,7 +120,8 @@ Do these in order; stop at the first one that fails and look at Settings → Dia
    0.2 V of a multimeter (adjust the battery calibration in Settings if not).
 4. **LED radar.** Setup wizard → LED test: the centre glows dim, a bright bar on the right (+azimuth)
    and a dot at the top (+altitude). If the image is rotated or mirrored, fix it in the same step.
-   If nothing lights: check the 5 V jumper and the 470 Ω resistor.
+   If nothing lights: check the 5 V jumper and the 470 Ω resistor. If the LEDs light in wrong colours
+   or flicker, the line is too slow for the WS2812 timing: try 330 Ω instead of 470 Ω.
 5. **Fan and heater** (battery connected). Comfort → fan On, then heater On at a low level: the fan
    spins, the heater warms. Back to Auto.
 6. **Motors** (battery connected, belts off or motors free to turn). Standby power about 2 W. Setup

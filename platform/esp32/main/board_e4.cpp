@@ -52,6 +52,9 @@ constexpr uart_port_t kTmcUart = UART_NUM_1;
 // (settings saves, firmware updates).
 constexpr int kQ = 7;                   // interval fixed point: 1/128 us
 constexpr uint64_t kIdleCheckUs = 2000;
+// The motion task sets the rate every 2 ms. If it falls silent for this long (hung, starved), the ISR
+// stops the motor by itself. Flash writes pause the task for ~50 ms at most.
+constexpr uint64_t kStaleUs = 500000;
 constexpr double kMaxStepRate = 40000;  // steps/s (25 us between steps)
 constexpr double kMinStepRate = 0.1;    // below: stopped
 
@@ -62,7 +65,10 @@ struct StepChannel {
   volatile uint32_t* dirSet = nullptr;
   volatile uint32_t* dirClr = nullptr;
   volatile int32_t cmd = 0;   // signed step interval in 1/128 us; 0 = stopped
+  volatile uint32_t seq = 0;  // incremented by every stepperSetRate
   volatile int32_t pos = 0;   // steps, wraps; widened to 64 bits by the reader
+  uint32_t seenSeq = 0;       // ISR: last seq seen and when the command goes stale
+  uint64_t freshUntil = 0;
   uint64_t lastQ = 0;         // time of the last step, 1/128 us
   int32_t dirOut = 0;         // direction on the DIR pin (+1 / -1), 0 = not set yet
   uint32_t level = 0;         // step pin level
@@ -73,12 +79,20 @@ struct StepChannel {
 };
 
 DRAM_ATTR StepChannel gStep[2];
+portMUX_TYPE gPosMux = portMUX_INITIALIZER_UNLOCKED;
 
 bool IRAM_ATTR stepAlarm(gptimer_handle_t timer, const gptimer_alarm_event_data_t* ed, void* arg) {
   StepChannel* c = static_cast<StepChannel*>(arg);
   const uint64_t now = ed->alarm_value;
   const uint64_t nowQ = now << kQ;
-  const int32_t cmd = c->cmd;
+  int32_t cmd = c->cmd;
+  const uint32_t seq = c->seq;
+  if (seq != c->seenSeq) {
+    c->seenSeq = seq;
+    c->freshUntil = now + kStaleUs;
+  } else if (now > c->freshUntil) {
+    cmd = 0;  // no new rate for 0.5 s: the motion loop is not running, stop the motor
+  }
   uint64_t next;
   if (cmd == 0) {
     c->lastQ = nowQ;
@@ -171,7 +185,12 @@ class E4Board : public Board {
   bool begin(std::string& err) override;
   void stepperSetRate(int ch, double stepsPerSec) override;
   int64_t stepperPosition(int ch) override;
-  void motorsEnable(bool on) override { gpio_set_level(kEnablePin, on ? 0 : 1); }
+  void motorsEnable(bool on) override {
+    // Turning on: let the queued driver settings (current, microsteps, double-edge stepping) go out first.
+    if (on && !enabled_ && uartOk_) uart_wait_tx_done(kTmcUart, pdMS_TO_TICKS(50));
+    enabled_ = on;
+    gpio_set_level(kEnablePin, on ? 0 : 1);
+  }
   void tmcWrite(const uint8_t* datagram, int len) override;
   bool encoderTransfer(int idx, const uint8_t* tx, uint8_t* rx, int len) override;
   int switchInput(int idx) override;
@@ -192,6 +211,7 @@ class E4Board : public Board {
 
   spi_device_handle_t enc_[2] = {nullptr, nullptr};
   bool uartOk_ = false;
+  bool enabled_ = false;
   adc_oneshot_unit_handle_t adc_ = nullptr;
   adc_cali_handle_t cali_ = nullptr;
   rmt_channel_handle_t ledTx_ = nullptr;
@@ -276,15 +296,19 @@ void E4Board::stepperSetRate(int ch, double rate) {
     if (rate < 0) cmd = -cmd;
   }
   gStep[ch].cmd = cmd;
+  gStep[ch].seq = gStep[ch].seq + 1;
 }
 
 int64_t E4Board::stepperPosition(int ch) {
   if (ch < 0 || ch > 1) return 0;
   StepChannel& c = gStep[ch];
+  taskENTER_CRITICAL(&gPosMux);  // called from the motion task and (motor test) the net task
   int32_t raw = c.pos;
   c.base += static_cast<int32_t>(static_cast<uint32_t>(raw) - static_cast<uint32_t>(c.lastRaw));
   c.lastRaw = raw;
-  return c.base;
+  int64_t v = c.base;
+  taskEXIT_CRITICAL(&gPosMux);
+  return v;
 }
 
 bool E4Board::initSpi(std::string& err) {
@@ -327,6 +351,8 @@ bool E4Board::initUart(std::string& err) {
   TRY(uart_driver_install(kTmcUart, 256, 1024, 0, nullptr, 0), "driver UART");
   TRY(uart_param_config(kTmcUart, &u), "driver UART config");
   TRY(uart_set_pin(kTmcUart, kTmcTxPin, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE), "driver UART pin");
+  // On the E4, GPIO15 also feeds the Z-MIN input filter (100 ohm + 100 nF): drive it hard for clean bits.
+  gpio_set_drive_capability(kTmcTxPin, GPIO_DRIVE_CAP_3);
   uartOk_ = true;
   return true;
 }
@@ -483,9 +509,9 @@ bool E4Board::initAir(std::string& err) {
   TRY(rmt_rx_register_event_callbacks(airRx_, &cb, airQ_), "air sensor callback");
   TRY(rmt_enable(airRx_), "air sensor enable");
   // The RMT input stays connected; the pin also becomes an open-drain output for the start pulse.
+  gpio_set_level(kAirPin, 1);
   TRY(gpio_set_direction(kAirPin, GPIO_MODE_INPUT_OUTPUT_OD), "air sensor pin");
   gpio_set_pull_mode(kAirPin, GPIO_PULLUP_ONLY);
-  gpio_set_level(kAirPin, 1);
   return true;
 }
 

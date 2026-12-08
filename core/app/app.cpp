@@ -454,7 +454,9 @@ void App::auxTick() {
       lastNtpUs_ = now;
     }
   }
-  if (!markedValid_ && now - bootUs_ > 30000000) {
+  // A new firmware confirms itself (no rollback) once it has run for 30 s AND the web interface has talked
+  // to it, so an update with broken networking goes back to the old version at the next restart.
+  if (!markedValid_ && now - bootUs_ > 30000000 && clientServed_.load()) {
     hal_.otaMarkValid();
     markedValid_ = true;
   }

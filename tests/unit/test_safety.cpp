@@ -58,6 +58,12 @@ TEST("safety: GoTo near the Sun is refused while the Sun is up (web, LX200, alt/
   CHECK_MSG(res.ok, res.code + ": " + res.text);
   call(r, "mount.stop");
 
+  // Push-to target (Guide me / LED radar) at the Sun.
+  std::snprintf(buf, sizeof(buf), R"({"ra":%f,"dec":%f,"radar":true})", sra, sdec);
+  res = call(r, "mount.target", buf);
+  CHECK_EQ_STR(res.code, "NEAR_SUN");
+  CHECK(!json::Value::parse(r.app.stateJson())["target"]["set"].asBool(false));
+
   // Horizon GoTo at the Sun's position.
   astro::Frame f = astro::makeFrame(r.app.mount().site(), r.app.utcNow());
   double ra, dec, az, alt;

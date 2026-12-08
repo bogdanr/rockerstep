@@ -21,6 +21,7 @@ const char* trackRateName(motion::TrackRate r) {
 }  // namespace
 
 std::string App::stateJson() {
+  clientServed_.store(true, std::memory_order_relaxed);
   motion::MountSnapshot s = mount_.snapshot();
   Settings cfg = settings();
   SensorState sen;

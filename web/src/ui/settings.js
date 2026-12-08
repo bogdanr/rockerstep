@@ -292,7 +292,7 @@ function WifiPage() {
       <p class="small soft">Used in the field. If you change these while connected through it, reconnect your phone with the new name and password.</p>
       <${FieldFor} s=${s} path="wifi.apSsid" label="Name" kind="text" />
       <${Field} type="password" label="Password (8-63 characters)" value=${w.apPass} autocomplete="new-password" onCommit=${(v) => saveSettings({ wifi: { apPass: v } }).catch((e) => toast(e.message, { error: true }))} />
-      <${FieldFor} s=${s} path="wifi.apChannel" label="Channel" kind="num" extra=${{ min: 1, max: 13 }} />
+      <${FieldFor} s=${s} path="wifi.apChannel" label="Channel" kind="num" extra=${{ min: 1, max: 11 }} />
       <${FieldFor} s=${s} path="wifi.apAlways" label="Hotspot always on" kind="bool" extra=${{ help: 'Off = only when the home WiFi is not in range.' }} />
       <${FieldFor} s=${s} path="wifi.hostname" label="Network name" kind="text" extra=${{ help: 'At home: http://telescope.local (letters, digits, -).' }} />
     </div>

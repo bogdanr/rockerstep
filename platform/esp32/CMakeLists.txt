@@ -3,4 +3,10 @@
 cmake_minimum_required(VERSION 3.22)
 set(PROJECT_VER "0.1.0")
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
-project(dobctl)
+# The QEMU build (sdkconfig.qemu) is a different program: its own name keeps a QEMU image from passing
+# the board's firmware-update check (the update checks the project name).
+if(SDKCONFIG_DEFAULTS MATCHES "sdkconfig.qemu")
+  project(dobctl-qemu)
+else()
+  project(dobctl)
+endif()

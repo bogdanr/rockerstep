@@ -295,7 +295,7 @@ bool applyJson(Settings& s, const json::Value& j, std::string& err) {
         err += "hotspot password must be 8-63 characters; ";
       }
     }
-    getInt(*w, "apChannel", s.apChannel, 1, 13);
+    getInt(*w, "apChannel", s.apChannel, 1, 11);  // 12-13 are not allowed everywhere
     getBool(*w, "apAlways", s.apAlways);
     if (const auto* sta = w->find("sta"); sta && sta->isArray()) {
       std::vector<StaNetwork> list;

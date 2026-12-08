@@ -362,11 +362,12 @@ motion::Pointing Alpaca::reported(const motion::MountSnapshot& s) {
   // While tracking on target, report the position the axes are servoing to: it differs from the encoder
   // estimate only by the tracking error (kept under 1 arcminute here), and it does not jitter with the
   // step resolution and the encoder noise.
+  // The same holds after an alt/az GoTo, whose goal the mount keeps holding (axes in Track, state idle).
   const motion::AxisStatus& a = s.axes[0];
   const motion::AxisStatus& b = s.axes[1];
-  if (s.timeValid && s.state == motion::MountState::Tracking && a.mode == motion::AxisMode::Track &&
-      b.mode == motion::AxisMode::Track && std::fabs(a.err) * std::cos(b.est) < kCommandedTol &&
-      std::fabs(b.err) < kCommandedTol) {
+  bool servoing = s.state == motion::MountState::Tracking || s.state == motion::MountState::Idle;
+  if (s.timeValid && servoing && a.mode == motion::AxisMode::Track && b.mode == motion::AxisMode::Track &&
+      std::fabs(a.err) * std::cos(b.est) < kCommandedTol && std::fabs(b.err) < kCommandedTol) {
     return app_.mount().encoderToSky(a.target, b.target, s.utcUs);
   }
   return s.pointing;
@@ -392,9 +393,10 @@ bool Alpaca::slewing() {
   motion::MountSnapshot s = m.snapshot();
   bool settled = false;
   if (s.monoUs >= doneAtUs_) {
-    if (s.state != motion::MountState::Tracking) {
-      settled = true;  // GoTo to a fixed position, park, or stopped: nothing more will move
-    } else {
+    bool holding = s.axes[0].mode == motion::AxisMode::Track && s.axes[1].mode == motion::AxisMode::Track;
+    if (s.state != motion::MountState::Tracking && !holding) {
+      settled = true;  // parked or stopped: nothing more will move
+    } else {  // tracking, or holding the goal of an alt/az GoTo: wait until both axes are on it
       settled = std::fabs(s.axes[0].err) * std::cos(s.axes[1].est) < kSettleTol &&
                 std::fabs(s.axes[1].err) < kSettleTol;
     }

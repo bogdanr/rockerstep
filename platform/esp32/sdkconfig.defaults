@@ -25,6 +25,11 @@ CONFIG_RMT_RX_ISR_CACHE_SAFE=y
 CONFIG_RMT_ENCODER_FUNC_IN_IRAM=y
 CONFIG_RMT_RECV_FUNC_IN_IRAM=y
 
+# lwIP's own task stays on core 0 with WiFi (core 1 is for motion).
+CONFIG_LWIP_TCPIP_TASK_AFFINITY_CPU0=y
+# Event handlers (ours, mDNS, netif) run on this stack.
+CONFIG_ESP_SYSTEM_EVENT_TASK_STACK_SIZE=4096
+
 # Network: 6 listening/UDP sockets + up to 9 clients.
 CONFIG_LWIP_MAX_SOCKETS=16
 CONFIG_LWIP_SO_REUSE=y

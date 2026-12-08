@@ -173,6 +173,7 @@ class App {
   bool otaActive_ = false;
   size_t otaReceived_ = 0;
   bool markedValid_ = false;
+  std::atomic<bool> clientServed_{false};  // the web interface talked to this firmware (OTA confirmation)
 
   struct TelemetrySample {
     float t;

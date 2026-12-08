@@ -116,7 +116,8 @@ extern "C" void app_main(void) {
 
   // Default NVS partition: WiFi calibration data (our own settings live in the "store" partition).
   esp_err_t e = nvs_flash_init();
-  if (e == ESP_ERR_NVS_NO_FREE_PAGES || e == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+  if (e != ESP_OK) {  // full, newer format, or pages left by another firmware (e.g. OnStepX)
+    ESP_LOGW(TAG, "nvs: %s, erasing it", esp_err_to_name(e));
     nvs_flash_erase();
     e = nvs_flash_init();
   }

@@ -41,8 +41,8 @@ int64_t EspHal::monoUs() { return esp_timer_get_time(); }
 
 bool EspHal::beginStore(std::string& err) {
   esp_err_t e = nvs_flash_init_partition(kStorePartition);
-  if (e == ESP_ERR_NVS_NO_FREE_PAGES || e == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-    ESP_LOGW(TAG, "settings store damaged or from a newer format: erasing it");
+  if (e != ESP_OK && e != ESP_ERR_NOT_FOUND) {
+    ESP_LOGW(TAG, "settings store unusable (%s): erasing it", esp_err_to_name(e));
     nvs_flash_erase_partition(kStorePartition);
     e = nvs_flash_init_partition(kStorePartition);
   }
@@ -132,6 +132,11 @@ bool EspHal::otaBegin(size_t total, std::string& err) {
     return false;
   }
   esp_err_t e = esp_ota_begin(p, OTA_WITH_SEQUENTIAL_WRITES, &ota_);
+  if (e == ESP_ERR_OTA_ROLLBACK_INVALID_STATE) {
+    err = "the firmware now running has not confirmed itself yet (it does 30 s after the web page has "
+          "connected to it); wait a minute and try again";
+    return false;
+  }
   if (e != ESP_OK) {
     err = std::string("cannot start the update: ") + esp_err_to_name(e);
     return false;

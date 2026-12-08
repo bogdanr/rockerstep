@@ -5,8 +5,13 @@
 // - Home networks (up to 3): scan, join the strongest known one. Retries never scan while a phone is
 //   connected to the hotspot (a scan briefly takes the radio off the hotspot's channel), except
 //   right after the user changed the WiFi settings.
+// - Scans for the web interface run in the background (wifi.scan returns at once).
 // - Power saving is off (lower latency for the web interface and the apps).
 // - mDNS name <hostname>.local and internet time (SNTP) when home WiFi is up.
+//
+// Threading: the event handler (default event loop task, small stack) only records what happened.
+// Everything else - driver calls, scan results, connecting - runs in the "wifimgr" task, which never
+// holds the lock while it calls the driver.
 #include <sys/time.h>
 
 #include <algorithm>
@@ -45,6 +50,10 @@ std::string ipString(const esp_ip4_addr_t& a) {
 
 int64_t nowUs() { return esp_timer_get_time(); }
 
+// Channels 12 and 13 are not allowed in the driver's default (world-safe) country setting; an AP
+// configuration with them is refused and the hotspot would come up with the driver's defaults.
+int safeChannel(int ch) { return std::clamp(ch, 1, 11); }
+
 class WifiNet : public Network {
  public:
   void begin() override;
@@ -62,9 +71,9 @@ class WifiNet : public Network {
   static void taskThunk(void* arg) { static_cast<WifiNet*>(arg)->loop(); }
   void onEvent(esp_event_base_t base, int32_t id, void* data);
   void loop();
+  void step();
   void configure(const app::WifiConfig& cfg, bool disconnectSta);
-  void pickAndConnect();
-  void collectUserScan();
+  std::vector<wifi_ap_record_t> takeScanRecords();
   static std::vector<app::WifiNetwork> listFrom(const std::vector<wifi_ap_record_t>& recs);
   void waitLocked(int64_t delayUs);
 
@@ -76,7 +85,11 @@ class WifiNet : public Network {
   Sta sta_ = Sta::Off;
   int64_t stateSinceUs_ = 0, nextTryUs_ = 0;
   int failures_ = 0, reconnects_ = 0;
-  bool userScan_ = false, userScanWanted_ = false;  // a scan for the web interface: running / requested
+  // Events recorded by the handler, handled by the manager task.
+  bool evScanDone_ = false, evDisconnected_ = false;
+  int evReason_ = 0;
+  // Scan for the web interface: requested / running.
+  bool userScanWanted_ = false, userScan_ = false;
   int64_t userScanSinceUs_ = 0;
   bool apOn_ = true;
   int apClients_ = 0;
@@ -115,7 +128,7 @@ void WifiNet::begin() {
     ESP_LOGW(TAG, "mDNS not started");
   }
 #endif
-  xTaskCreatePinnedToCore(taskThunk, "wifimgr", 4096, this, 3, nullptr, 0);
+  xTaskCreatePinnedToCore(taskThunk, "wifimgr", 6144, this, 3, nullptr, 0);
 }
 
 void WifiNet::apply(const app::WifiConfig& cfg) {
@@ -132,7 +145,7 @@ void WifiNet::configure(const app::WifiConfig& cfg, bool disconnectSta) {
   std::string ssid = cfg.apSsid.empty() ? std::string("Telescope") : cfg.apSsid.substr(0, 32);
   std::memcpy(ap.ap.ssid, ssid.data(), ssid.size());
   ap.ap.ssid_len = static_cast<uint8_t>(ssid.size());
-  ap.ap.channel = static_cast<uint8_t>(std::clamp(cfg.apChannel, 1, 13));
+  ap.ap.channel = static_cast<uint8_t>(safeChannel(cfg.apChannel));
   ap.ap.max_connection = 6;
   ap.ap.beacon_interval = 100;
   if (cfg.apPass.size() >= 8 && cfg.apPass.size() <= 63) {
@@ -152,7 +165,13 @@ void WifiNet::configure(const app::WifiConfig& cfg, bool disconnectSta) {
   if (disconnectSta) esp_wifi_disconnect();
   esp_wifi_set_mode(WIFI_MODE_APSTA);
   esp_err_t e = esp_wifi_set_config(WIFI_IF_AP, &ap);
-  if (e != ESP_OK) ESP_LOGE(TAG, "hotspot config: %s", esp_err_to_name(e));
+  if (e != ESP_OK) {
+    // Never leave the hotspot with the driver's default name and no password.
+    ESP_LOGE(TAG, "hotspot config: %s; retrying on channel 6", esp_err_to_name(e));
+    ap.ap.channel = 6;
+    e = esp_wifi_set_config(WIFI_IF_AP, &ap);
+    if (e != ESP_OK) ESP_LOGE(TAG, "hotspot config: %s", esp_err_to_name(e));
+  }
   if (!started_) {
     ESP_ERROR_CHECK(esp_wifi_start());
     esp_wifi_set_ps(WIFI_PS_NONE);
@@ -165,6 +184,17 @@ void WifiNet::waitLocked(int64_t delayUs) {
   sta_ = Sta::Waiting;
   stateSinceUs_ = nowUs();
   nextTryUs_ = stateSinceUs_ + delayUs;
+}
+
+std::vector<wifi_ap_record_t> WifiNet::takeScanRecords() {
+  uint16_t n = 0;
+  esp_wifi_scan_get_ap_num(&n);
+  n = std::min<uint16_t>(n, 24);
+  std::vector<wifi_ap_record_t> recs(n);
+  if (n) esp_wifi_scan_get_ap_records(&n, recs.data());
+  recs.resize(n);
+  esp_wifi_clear_ap_list();
+  return recs;
 }
 
 std::vector<app::WifiNetwork> WifiNet::listFrom(const std::vector<wifi_ap_record_t>& recs) {
@@ -185,223 +215,183 @@ std::vector<app::WifiNetwork> WifiNet::listFrom(const std::vector<wifi_ap_record
   return out;
 }
 
-void WifiNet::collectUserScan() {
-  uint16_t n = 0;
-  esp_wifi_scan_get_ap_num(&n);
-  n = std::min<uint16_t>(n, 24);
-  std::vector<wifi_ap_record_t> recs(n);
-  if (n) esp_wifi_scan_get_ap_records(&n, recs.data());
-  recs.resize(n);
-  esp_wifi_clear_ap_list();
-  std::lock_guard<std::mutex> lk(mu_);
-  lastScan_ = listFrom(recs);
-  userScan_ = false;
-}
-
-void WifiNet::pickAndConnect() {
-  uint16_t n = 0;
-  esp_wifi_scan_get_ap_num(&n);
-  n = std::min<uint16_t>(n, 24);
-  std::vector<wifi_ap_record_t> recs(n);
-  if (n) esp_wifi_scan_get_ap_records(&n, recs.data());
-  recs.resize(n);
-  esp_wifi_clear_ap_list();
-  std::lock_guard<std::mutex> lk(mu_);
-  if (sta_ != Sta::Scanning) return;
-  lastScan_ = listFrom(recs);
-  const app::WifiConfig::Net* best = nullptr;
-  int bestRssi = -1000;
-  uint8_t bestChannel = 0;
-  for (uint16_t i = 0; i < n; i++) {
-    std::string ssid(reinterpret_cast<const char*>(recs[i].ssid));
-    if (ssid.empty()) continue;
-    for (const auto& k : cfg_.sta) {
-      if (k.ssid == ssid && recs[i].rssi > bestRssi) {
-        best = &k;
-        bestRssi = recs[i].rssi;
-        bestChannel = recs[i].primary;
-      }
-    }
-  }
-  if (!best) {
-    failures_++;
-    waitLocked(failures_ < 4 ? 30 * 1000000LL : 120 * 1000000LL);
-    return;
-  }
-  wifi_config_t sc = {};
-  std::memcpy(sc.sta.ssid, best->ssid.data(), std::min<size_t>(best->ssid.size(), 32));
-  std::memcpy(sc.sta.password, best->pass.data(), std::min<size_t>(best->pass.size(), 64));
-  sc.sta.channel = bestChannel;  // no second scan
-  sc.sta.scan_method = WIFI_FAST_SCAN;
-  sc.sta.threshold.authmode = best->pass.empty() ? WIFI_AUTH_OPEN : WIFI_AUTH_WPA_PSK;
-  sc.sta.pmf_cfg.required = false;
-  esp_wifi_set_config(WIFI_IF_STA, &sc);
-  staSsid_ = best->ssid;
-  if (esp_wifi_connect() == ESP_OK) {
-    sta_ = Sta::Connecting;
-    stateSinceUs_ = nowUs();
-    ESP_LOGI(TAG, "joining \"%s\" (%d dBm, channel %u)", staSsid_.c_str(), bestRssi, bestChannel);
-  } else {
-    failures_++;
-    waitLocked(30 * 1000000LL);
-  }
-}
-
 void WifiNet::onEvent(esp_event_base_t base, int32_t id, void* data) {
+  std::lock_guard<std::mutex> lk(mu_);
   if (base == WIFI_EVENT) {
-    switch (id) {
-      case WIFI_EVENT_AP_STACONNECTED: {
-        std::lock_guard<std::mutex> lk(mu_);
-        apClients_++;
-        break;
-      }
-      case WIFI_EVENT_AP_STADISCONNECTED: {
-        std::lock_guard<std::mutex> lk(mu_);
-        apClients_ = std::max(0, apClients_ - 1);
-        break;
-      }
-      case WIFI_EVENT_SCAN_DONE: {
-        bool user, mine;
-        {
-          std::lock_guard<std::mutex> lk(mu_);
-          user = userScan_;
-          mine = !user && sta_ == Sta::Scanning;
-        }
-        if (user) {
-          collectUserScan();
-        } else if (mine) {
-          pickAndConnect();
-        } else {
-          esp_wifi_clear_ap_list();
-        }
-        break;
-      }
-      case WIFI_EVENT_STA_DISCONNECTED: {
-        auto* ev = static_cast<wifi_event_sta_disconnected_t*>(data);
-        std::lock_guard<std::mutex> lk(mu_);
-        if (sta_ == Sta::Connected || (sta_ == Sta::Connecting && reconnects_ < 3)) {
-          if (sta_ == Sta::Connected) {
-            ESP_LOGW(TAG, "home WiFi lost (reason %d)", ev ? ev->reason : 0);
-            reconnects_ = 0;
-          }
-          staIp_.clear();
-          reconnects_++;
-          if (esp_wifi_connect() == ESP_OK) {
-            sta_ = Sta::Connecting;
-            stateSinceUs_ = nowUs();
-            break;
-          }
-        }
-        if (sta_ == Sta::Connecting || sta_ == Sta::Connected) {
-          ESP_LOGW(TAG, "could not join \"%s\" (reason %d)", staSsid_.c_str(), ev ? ev->reason : 0);
-          failures_++;
-          staIp_.clear();
-          waitLocked(failures_ < 4 ? 30 * 1000000LL : 120 * 1000000LL);
-        }
-        break;
-      }
-      default:
-        break;
+    if (id == WIFI_EVENT_SCAN_DONE) {
+      evScanDone_ = true;
+    } else if (id == WIFI_EVENT_STA_DISCONNECTED) {
+      auto* ev = static_cast<wifi_event_sta_disconnected_t*>(data);
+      evDisconnected_ = true;
+      evReason_ = ev ? ev->reason : 0;
+      staIp_.clear();
     }
   } else if (base == IP_EVENT) {
     if (id == IP_EVENT_STA_GOT_IP) {
       auto* ev = static_cast<ip_event_got_ip_t*>(data);
-      std::lock_guard<std::mutex> lk(mu_);
-      sta_ = Sta::Connected;
-      stateSinceUs_ = nowUs();
-      staIp_ = ipString(ev->ip_info.ip);
-      failures_ = 0;
-      reconnects_ = 0;
-      ESP_LOGI(TAG, "home WiFi \"%s\": %s", staSsid_.c_str(), staIp_.c_str());
+      if (sta_ == Sta::Connecting || sta_ == Sta::Connected) {
+        sta_ = Sta::Connected;
+        stateSinceUs_ = nowUs();
+        staIp_ = ipString(ev->ip_info.ip);
+        failures_ = 0;
+        reconnects_ = 0;
+        evDisconnected_ = false;
+      }
     } else if (id == IP_EVENT_STA_LOST_IP) {
-      std::lock_guard<std::mutex> lk(mu_);
       staIp_.clear();
     }
   }
 }
 
 void WifiNet::loop() {
-  // Decisions are taken under the lock; WiFi driver calls are made outside it, so the event handler
-  // (which also takes the lock) can never wait on us while we wait on the driver.
-  enum class Act { None, Scan, UserScan, GiveUp, Disconnect, ApOff, ApOn };
   for (;;) {
-    vTaskDelay(pdMS_TO_TICKS(500));
-    Act act = Act::None, apAct = Act::None;
-    bool reconf = false, disc = false;
-    app::WifiConfig cfg;
-    {
-      std::lock_guard<std::mutex> lk(mu_);
-      if (!haveCfg_) continue;
-      if (reconfigure_) {
-        reconfigure_ = false;
-        reconf = true;
-        cfg = cfg_;
-        disc = started_ && (sta_ == Sta::Connecting || sta_ == Sta::Connected);
-        sta_ = Sta::Off;  // events of the old connection are ignored from here on
-        apOn_ = true;
+    vTaskDelay(pdMS_TO_TICKS(250));
+    step();
+  }
+}
+
+// One pass of the manager: decisions under the lock, driver calls outside it.
+void WifiNet::step() {
+  enum class Act { None, Scan, UserScan, Connect, Reconnect, Disconnect };
+  bool reconf = false, disc = false;
+  app::WifiConfig cfg;
+  {
+    std::lock_guard<std::mutex> lk(mu_);
+    if (!haveCfg_) return;
+    if (reconfigure_) {
+      reconfigure_ = false;
+      reconf = true;
+      cfg = cfg_;
+      disc = started_ && (sta_ == Sta::Connecting || sta_ == Sta::Connected);
+      sta_ = Sta::Off;  // events of the old connection are ignored from here on
+      apOn_ = true;
+    }
+  }
+  if (reconf) {
+    configure(cfg, disc);
+    std::lock_guard<std::mutex> lk(mu_);
+    staSsid_.clear();
+    staIp_.clear();
+    failures_ = 0;
+    reconnects_ = 0;
+    evScanDone_ = evDisconnected_ = false;
+    stateSinceUs_ = nowUs();
+  }
+
+  // Hotspot clients: ask the driver (events can be missed when the hotspot restarts).
+  int clients = 0;
+  wifi_sta_list_t list;
+  if (esp_wifi_ap_get_sta_list(&list) == ESP_OK) clients = list.num;
+
+  // Scan results: for the web interface, or ours (pick the best known network and join it).
+  bool scanDone, user;
+  {
+    std::lock_guard<std::mutex> lk(mu_);
+    apClients_ = clients;
+    scanDone = evScanDone_;
+    evScanDone_ = false;
+    user = userScan_;
+  }
+  std::vector<wifi_ap_record_t> recs;
+  if (scanDone) {
+    recs = takeScanRecords();
+    std::lock_guard<std::mutex> lk(mu_);
+    if (user || sta_ == Sta::Scanning) lastScan_ = listFrom(recs);
+    if (user) userScan_ = false;
+  }
+
+  Act act = Act::None;
+  wifi_config_t staCfg = {};
+  int64_t now = nowUs();
+  {
+    std::lock_guard<std::mutex> lk(mu_);
+    bool wantSta = !cfg_.sta.empty();
+    if (scanDone && !user && sta_ == Sta::Scanning) {
+      // Our own scan finished: pick the strongest access point of a known network.
+      const app::WifiConfig::Net* best = nullptr;
+      int bestRssi = -1000;
+      uint8_t bestChannel = 0;
+      for (const auto& r : recs) {
+        std::string ssid(reinterpret_cast<const char*>(r.ssid));
+        for (const auto& k : cfg_.sta)
+          if (!ssid.empty() && k.ssid == ssid && r.rssi > bestRssi) {
+            best = &k;
+            bestRssi = r.rssi;
+            bestChannel = r.primary;
+          }
+      }
+      if (!best) {
+        failures_++;
+        waitLocked(failures_ < 4 ? 30 * 1000000LL : 120 * 1000000LL);
+      } else {
+        std::memcpy(staCfg.sta.ssid, best->ssid.data(), std::min<size_t>(best->ssid.size(), 32));
+        std::memcpy(staCfg.sta.password, best->pass.data(), std::min<size_t>(best->pass.size(), 64));
+        staCfg.sta.channel = bestChannel;  // known from our scan: no second scan
+        staCfg.sta.scan_method = WIFI_FAST_SCAN;
+        staCfg.sta.threshold.authmode = best->pass.empty() ? WIFI_AUTH_OPEN : WIFI_AUTH_WPA_PSK;
+        staCfg.sta.pmf_cfg.required = false;
+        staSsid_ = best->ssid;
+        sta_ = Sta::Connecting;
+        stateSinceUs_ = now;
+        reconnects_ = 0;
+        act = Act::Connect;
+        ESP_LOGI(TAG, "joining \"%s\" (%d dBm, channel %u)", staSsid_.c_str(), bestRssi, bestChannel);
       }
     }
-    if (reconf) {
-      configure(cfg, disc);
-      std::lock_guard<std::mutex> lk(mu_);
-      staSsid_.clear();
-      staIp_.clear();
-      failures_ = 0;
-      reconnects_ = 0;
-      stateSinceUs_ = nowUs();
+    if (act == Act::None && evDisconnected_) {
+      evDisconnected_ = false;
+      if (sta_ == Sta::Connected || sta_ == Sta::Connecting) {
+        if (sta_ == Sta::Connected) {
+          ESP_LOGW(TAG, "home WiFi lost (reason %d)", evReason_);
+          reconnects_ = 0;
+        }
+        if (reconnects_ < 3) {
+          reconnects_++;
+          sta_ = Sta::Connecting;
+          stateSinceUs_ = now;
+          act = Act::Reconnect;
+        } else {
+          ESP_LOGW(TAG, "could not join \"%s\" (reason %d)", staSsid_.c_str(), evReason_);
+          failures_++;
+          waitLocked(failures_ < 4 ? 30 * 1000000LL : 120 * 1000000LL);
+        }
+      }
     }
-    {
-      std::lock_guard<std::mutex> lk(mu_);
-      int64_t now = nowUs();
-      bool wantSta = !cfg_.sta.empty();
+    // Time limits, whatever else is pending.
+    if (act == Act::None) {
+      if (sta_ == Sta::Scanning && now - stateSinceUs_ > 15 * 1000000LL) waitLocked(30 * 1000000LL);
+      if (sta_ == Sta::Connecting && now - stateSinceUs_ > 25 * 1000000LL) {
+        failures_++;
+        waitLocked(30 * 1000000LL);
+        act = Act::Disconnect;
+      }
+      if (userScan_ && now - userScanSinceUs_ > 15 * 1000000LL) userScan_ = false;  // lost event
+    }
+    if (act == Act::None) {
       if (!wantSta) {
         if (sta_ == Sta::Connecting || sta_ == Sta::Connected) act = Act::Disconnect;
         sta_ = Sta::Off;
         forceTry_ = false;
       }
-      // A scan for the web interface: when the station is not busy scanning or connecting.
-      if (userScan_ && now - userScanSinceUs_ > 15 * 1000000LL) userScan_ = false;  // lost event
       if (act == Act::None && userScanWanted_ && !userScan_ && sta_ != Sta::Scanning && sta_ != Sta::Connecting) {
         userScanWanted_ = false;
         userScan_ = true;
         userScanSinceUs_ = now;
         act = Act::UserScan;
-      } else if (wantSta && !userScan_ && !userScanWanted_) {
-        switch (sta_) {
-          case Sta::Off:
-          case Sta::Waiting:
-            if (forceTry_ || (now >= nextTryUs_ && apClients_ == 0)) {
-              forceTry_ = false;
-              act = Act::Scan;
-              sta_ = Sta::Scanning;
-              stateSinceUs_ = now;
-            }
-            break;
-          case Sta::Scanning:
-            if (now - stateSinceUs_ > 15 * 1000000LL) waitLocked(30 * 1000000LL);
-            break;
-          case Sta::Connecting:
-            if (now - stateSinceUs_ > 25 * 1000000LL) {
-              act = Act::GiveUp;
-              failures_++;
-              waitLocked(30 * 1000000LL);
-            }
-            break;
-          case Sta::Connected:
-            break;
-        }
-      }
-      // Hotspot off while home WiFi works (only if the user chose so), back on when home WiFi is gone.
-      bool staUp = sta_ == Sta::Connected;
-      if (!cfg_.apAlways && apOn_ && staUp && apClients_ == 0 && now - stateSinceUs_ > 15 * 1000000LL) {
-        apAct = Act::ApOff;
-        apOn_ = false;
-      } else if (!apOn_ && (cfg_.apAlways || (!staUp && now - stateSinceUs_ > 20 * 1000000LL))) {
-        apAct = Act::ApOn;
-        apOn_ = true;
+      } else if (act == Act::None && wantSta && !userScan_ && !userScanWanted_ &&
+                 (sta_ == Sta::Off || sta_ == Sta::Waiting) &&
+                 (forceTry_ || (now >= nextTryUs_ && apClients_ == 0))) {
+        forceTry_ = false;
+        sta_ = Sta::Scanning;
+        stateSinceUs_ = now;
+        act = Act::Scan;
       }
     }
-    if (act == Act::Scan || act == Act::UserScan) {
+  }
+
+  switch (act) {
+    case Act::Scan:
+    case Act::UserScan: {
       wifi_scan_config_t sc = {};
       sc.show_hidden = false;
       sc.scan_type = WIFI_SCAN_TYPE_ACTIVE;
@@ -414,25 +404,52 @@ void WifiNet::loop() {
         if (act == Act::UserScan) userScan_ = false;
         else if (sta_ == Sta::Scanning) waitLocked(10 * 1000000LL);
       }
-    } else if (act == Act::GiveUp || act == Act::Disconnect) {
-      esp_wifi_disconnect();
+      break;
     }
-    if (apAct == Act::ApOff) {
-      if (esp_wifi_set_mode(WIFI_MODE_STA) == ESP_OK) ESP_LOGI(TAG, "hotspot off (home WiFi is up)");
-    } else if (apAct == Act::ApOn) {
-      if (esp_wifi_set_mode(WIFI_MODE_APSTA) == ESP_OK) ESP_LOGI(TAG, "hotspot on");
-    }
-    bool connected;
-    {
-      std::lock_guard<std::mutex> lk(mu_);
-      connected = sta_ == Sta::Connected;
-    }
-    if (connected) {
-      wifi_ap_record_t info;
-      if (esp_wifi_sta_get_ap_info(&info) == ESP_OK) {
+    case Act::Connect:
+      esp_wifi_set_config(WIFI_IF_STA, &staCfg);
+      if (esp_wifi_connect() != ESP_OK) {
         std::lock_guard<std::mutex> lk(mu_);
-        staRssi_ = info.rssi;
+        failures_++;
+        waitLocked(30 * 1000000LL);
       }
+      break;
+    case Act::Reconnect:
+      esp_wifi_connect();
+      break;
+    case Act::Disconnect:
+      esp_wifi_disconnect();
+      break;
+    case Act::None:
+      break;
+  }
+
+  // Hotspot off while home WiFi works (only if the user chose so), back on when home WiFi is gone.
+  bool apOff = false, apOnAgain = false;
+  {
+    std::lock_guard<std::mutex> lk(mu_);
+    bool staUp = sta_ == Sta::Connected && !staIp_.empty();
+    if (!cfg_.apAlways && apOn_ && staUp && apClients_ == 0 && now - stateSinceUs_ > 15 * 1000000LL) {
+      apOff = true;
+      apOn_ = false;
+    } else if (!apOn_ && (cfg_.apAlways || (!staUp && now - stateSinceUs_ > 20 * 1000000LL))) {
+      apOnAgain = true;
+      apOn_ = true;
+    }
+  }
+  if (apOff && esp_wifi_set_mode(WIFI_MODE_STA) == ESP_OK) ESP_LOGI(TAG, "hotspot off (home WiFi is up)");
+  if (apOnAgain && esp_wifi_set_mode(WIFI_MODE_APSTA) == ESP_OK) ESP_LOGI(TAG, "hotspot on");
+
+  bool connected;
+  {
+    std::lock_guard<std::mutex> lk(mu_);
+    connected = sta_ == Sta::Connected;
+  }
+  if (connected) {
+    wifi_ap_record_t info;
+    if (esp_wifi_sta_get_ap_info(&info) == ESP_OK) {
+      std::lock_guard<std::mutex> lk(mu_);
+      staRssi_ = info.rssi;
     }
   }
 }
@@ -459,7 +476,7 @@ app::WifiStatus WifiNet::status() {
 
 std::vector<app::WifiNetwork> WifiNet::scan(bool start, bool& scanning) {
   std::lock_guard<std::mutex> lk(mu_);
-  if (start && !userScan_) userScanWanted_ = true;  // the manager task starts it (within 0.5 s)
+  if (start && !userScan_) userScanWanted_ = true;  // the manager task starts it (within 0.25 s)
   scanning = userScan_ || userScanWanted_;
   return lastScan_;
 }

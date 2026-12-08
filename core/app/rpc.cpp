@@ -50,6 +50,7 @@ bool App::parseSky(const json::Value& a, double& raJ, double& decJ, std::string&
 }
 
 RpcResult App::rpc(const std::string& m, const json::Value& a, int clientId) {
+  clientServed_.store(true, std::memory_order_relaxed);
   const int64_t now = hal_.monoUs();
   std::string err;
 
@@ -99,7 +100,7 @@ RpcResult App::rpc(const std::string& m, const json::Value& a, int clientId) {
     double raJ, decJ;
     if (!parseSky(a, raJ, decJ, err)) return RpcResult::err("BAD_PARAM", err);
     motion::Err e = mount_.setTarget(raJ, decJ, numArg(a, "pmra", 0), numArg(a, "pmdec", 0), a["name"].asStr());
-    if (a["radar"].asBool(false)) {
+    if (e == motion::Err::Ok && a["radar"].asBool(false)) {
       radarRequested_ = true;
       radarRequestedAtUs_ = now;
     }

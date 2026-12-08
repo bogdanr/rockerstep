@@ -6,6 +6,7 @@
 #include "esp_event.h"
 #include "esp_log.h"
 #include "esp_netif.h"
+#include "esp_timer.h"
 #include "network.h"
 #if __has_include("mdns.h")
 #include "mdns.h"
@@ -48,8 +49,17 @@ class EthNet : public Network {
     s.staIp = ip_;
     return s;
   }
-  std::vector<app::WifiNetwork> scan(bool, bool& scanning) override {
-    scanning = false;
+  // No WiFi in QEMU: a scan "takes" 1.5 s like in the simulator, so the web interface's polling is exercised.
+  std::vector<app::WifiNetwork> scan(bool start, bool& scanning) override {
+    int64_t now = esp_timer_get_time();
+    std::lock_guard<std::mutex> lk(mu_);
+    if (scanStartUs_ >= 0 && now - scanStartUs_ >= 1500000) {
+      scanStartUs_ = -1;
+      scanned_ = true;
+    }
+    if (start && scanStartUs_ < 0) scanStartUs_ = now;
+    scanning = scanStartUs_ >= 0;
+    if (!scanned_) return {};
     return {{"HomeNetwork", -48, true}, {"Neighbour", -77, true}, {"Cafe guest", -85, false}};
   }
   bool ntpTime(int64_t&) override { return false; }
@@ -69,6 +79,8 @@ class EthNet : public Network {
   app::WifiConfig cfg_;
   esp_netif_t* netif_ = nullptr;
   std::string ip_;
+  int64_t scanStartUs_ = -1;
+  bool scanned_ = false;
 };
 
 }  // namespace

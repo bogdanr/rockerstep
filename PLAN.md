@@ -133,13 +133,35 @@ Ports: HTTP 80 (sim 8080), Alpaca 11111 + UDP discovery 32227, LX200 / Basic Enc
 
 ## 7. Phases and status
 
-- [ ] P0 Plan, toolchain (ESP-IDF 6.1.1, QEMU, esbuild, astropy on the dev box), catalogue data
-- [ ] P1 Core: astro, model, motion, hw logic, settings, with unit tests
-- [ ] P2 Protocols and network: HTTP/WS, RPC, LX200, Alpaca, Basic Encoder, DNS, discovery
-- [ ] P3 Simulator and end-to-end tests
-- [ ] P4 Web interface
-- [ ] P5 ESP32 platform layer, target build, QEMU run, e2e on QEMU
-- [ ] P6 Review, bug hunt, docs (wiring, first flash, bench checklist)
+- [x] P0 Plan, toolchain (ESP-IDF 6.1.1, QEMU, esbuild, astropy on the dev box), catalogue data
+- [x] P1 Core: astro, model, motion, hw logic, settings, with unit tests
+- [x] P2 Protocols and network: HTTP/WS, RPC, LX200, Alpaca, Basic Encoder, DNS, discovery
+- [x] P3 Simulator and end-to-end tests
+- [x] P4 Web interface
+- [x] P5 ESP32 platform layer, target build, QEMU run, e2e on QEMU
+- [x] P6 Review, bug hunt, docs (wiring, first flash, bench checklist)
+- [ ] P7 First flash and bench checklist on the real board (owner; README "Bench checklist")
+
+### Verification results (2026-12-08)
+
+| Check | Result |
+|---|---|
+| C++ unit tests (host) | 67 tests, 1543 checks, 0 failures; also clean under ASan/UBSan |
+| astro vs astropy (48 random cases) | GMST exact, GAST 0.21″, apparent place 0.30″, alt/az 0.70″, refraction < 0.01″ above 15° |
+| Pointing in simulation (true mount with 21′ index error, tilt, mechanical errors) | 2 stars ~30′; 3 stars 2–4′; after sky calibration 0.1–0.8′; tracking 20 min 0.4″ RMS |
+| Web logic tests (node) | 48/48; star identification 88.5 % automatic, 0 % confidently wrong (level base, 0.2° noise) |
+| Network e2e (node, real sockets) against the simulator | 13/13, also with ASan/UBSan |
+| Network e2e against the real ESP32 image in QEMU | 12/12 (+1 simulator-only), restore with restart included |
+| Web click-through (headless Chromium) against the simulator and the QEMU image | 16/16 each; 144 screenshots, no console errors, red-only night mode |
+| ASCOM ConformU 4.5.3 (conformance + Alpaca protocol) | "no errors, warnings or issues" on both |
+| Firmware update in QEMU | wrong image refused; valid image installed; unconfirmed image rolled back; confirmed image kept |
+| ESP32 target build (-Werror) | board image 1.94 MB (4 MB slot), QEMU image 1.56 MB |
+| Independent review of the board layer against the IDF 6.1.1 sources | no blocking issue; 13 improvements applied |
+
+Only the real board can show: step pulse timing on the drivers, encoder SPI over the real cables, the
+driver UART through the E4's filter, WS2812 timing through the fan transistor, ADC offsets, the AM2302
+on 3.3 V, WiFi range and the Android captive-portal prompt, keep-screen-on over plain http, and the
+motion-loop timing on the real CPU (logged one minute after start).
 
 ## 8. Risks
 
