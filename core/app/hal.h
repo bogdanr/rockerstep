@@ -42,7 +42,8 @@ struct SysInfo {
   int64_t uptimeUs = 0;
   std::string mac;  // last 4 hex digits are used for the hotspot name
   bool simulator = false;
-  bool otaPendingVerify = false;
+  bool otaPendingVerify = false;   // running a new firmware that has not confirmed itself yet
+  std::string partition;           // firmware slot running now ("ota_0" / "ota_1")
 };
 
 class Hal {

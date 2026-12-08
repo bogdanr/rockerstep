@@ -715,6 +715,8 @@ json::Value App::diagnostics() {
   sys.set("heapLargest", static_cast<double>(si.heapLargest));
   sys.set("uptime", static_cast<double>(si.uptimeUs) / 1e6);
   sys.set("simulator", si.simulator);
+  sys.set("partition", si.partition);
+  sys.set("otaPendingVerify", si.otaPendingVerify);
   r.set("sys", sys);
   WifiStatus w = hal_.wifiStatus();
   json::Value net = json::Value::object();

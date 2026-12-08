@@ -9,6 +9,9 @@ const char* kAxisName[2] = {"AZ", "ALT"};
 const char* kAxisWord[2] = {"Azimuth", "Altitude"};
 // UT seconds -> sidereal advance.
 constexpr double kLstPerSecond = 1.00273781191135448 * kTwoPi / 86400.0;
+// Sun safety: no GoTo within this distance of the Sun while it is up; tracking stops closer than kSunStop.
+constexpr double kSunAvoid = 15.0 * kDeg;
+constexpr double kSunStop = 10.0 * kDeg;
 }  // namespace
 
 const char* errCode(Err e) {
@@ -23,6 +26,7 @@ const char* errCode(Err e) {
     case Err::DriveFree: return "DRIVE_FREE";
     case Err::BadParam: return "BAD_PARAM";
     case Err::NoTarget: return "NO_TARGET";
+    case Err::NearSun: return "NEAR_SUN";
   }
   return "ERROR";
 }
@@ -39,6 +43,8 @@ const char* errText(Err e) {
     case Err::DriveFree: return "A drive is disengaged. Tighten it and tap Drives on, or push the scope by hand.";
     case Err::BadParam: return "Invalid value.";
     case Err::NoTarget: return "Not tracking a target.";
+    case Err::NearSun:
+      return "That is too close to the Sun. Sunlight through the telescope blinds instantly and can start a fire.";
   }
   return "Error";
 }
@@ -216,6 +222,9 @@ Err Mount::gotoSky(double raJ, double decJ, double pmra, double pmdec, const std
   targetEncoderLocked(t, f, tAz, tAlt, altTrue);
   if (altTrue < cfg_.horizonAlt) return Err::BelowHorizon;
   if (tAlt < cfg_.axis[1].limitMin || tAlt > cfg_.axis[1].limitMax) return Err::OutOfLimits;
+  double raApp, decApp;
+  astro::j2000ToApparent(f, t.raJ, t.decJ, t.pmra, t.pmdec, raApp, decApp);
+  if (sunDistanceLocked(f, raApp, decApp) < kSunAvoid) return Err::NearSun;
   sky_ = t;
   haveSky_ = true;
   pushSky_ = t;
@@ -272,6 +281,12 @@ Err Mount::gotoAltAz(double az, double altTrue) {
   {
     std::lock_guard<std::mutex> lk(mu_);
     if (altTrue < cfg_.horizonAlt) return Err::BelowHorizon;
+    if (time_.valid()) {
+      astro::Frame f = astro::makeFrame(site_, time_.utc(lastPlannerUs_));
+      double raApp, decApp;
+      astro::horizonToApparent(f, az, altTrue, raApp, decApp);
+      if (sunDistanceLocked(f, raApp, decApp) < kSunAvoid) return Err::NearSun;
+    }
     model::horizonToEncoder(pm_, az, astro::trueToObserved(altTrue, site_), tAz, tAlt);
   }
   return gotoEncoder(tAz, tAlt);
@@ -395,6 +410,14 @@ void Mount::jogRate(double azRate, double altRate) {
   jogAlt_ = clampd(altRate, -cfg_.axis[1].maxRate, cfg_.axis[1].maxRate);
   jogDeadman_ = false;
   lastJogUs_ = now;
+}
+
+double Mount::sunDistanceLocked(const astro::Frame& f, double raApp, double decApp) const {
+  double sra, sdec, saz, salt;
+  astro::sunApparent(f.T, sra, sdec);
+  astro::apparentToHorizon(f, sra, sdec, saz, salt);
+  if (salt < -2.0 * kDeg) return kPi;
+  return angleBetween(vecFromAngles(raApp, decApp), vecFromAngles(sra, sdec));
 }
 
 void Mount::stopJogLocked(int64_t nowUs) {
@@ -692,12 +715,30 @@ void Mount::plannerTick(int64_t nowUs) {
     sky_.raOff += raDrift_ * dt;
   }
 
+  // Sun safety for whatever we are moving to or tracking (the target may be a planet near the Sun at dawn).
+  if (timeOk && gotoKind_ == GotoKind::Sky && haveSky_ && nowUs - lastSunCheckUs_ >= 1000000) {
+    lastSunCheckUs_ = nowUs;
+    double raApp, decApp;
+    astro::j2000ToApparent(f, sky_.raJ, sky_.decJ, sky_.pmra, sky_.pmdec, raApp, decApp);
+    if (sunDistanceLocked(f, raApp, decApp) < kSunStop &&
+        (state_ == MountState::Tracking || state_ == MountState::Slewing)) {
+      state_ = MountState::Idle;
+      gotoKind_ = GotoKind::None;
+      tracking_ = false;
+      resumeTracking_ = false;
+      parkAfter_ = false;
+      addAlertLocked("SUN", "Stopped: the target is getting close to the Sun. Never look through the telescope near the Sun.",
+                     2, nowUs);
+    }
+  }
+
   computeRefsLocked(nowUs, timeOk ? &f : nullptr, st);
   publishRefsLocked();
 
   // Expire transient alerts after 20 s.
   for (auto it = alerts_.begin(); it != alerts_.end();) {
-    if ((it->code == "GOTO_STOPPED" || it->code == "TARGET_SET") && nowUs - it->monoUs > 20000000) {
+    if (((it->code == "GOTO_STOPPED" || it->code == "TARGET_SET") && nowUs - it->monoUs > 20000000) ||
+        (it->code == "SUN" && nowUs - it->monoUs > 120000000)) {
       it = alerts_.erase(it);
     } else {
       ++it;

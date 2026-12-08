@@ -57,7 +57,7 @@ std::string App::stateJson() {
     w.key("ra").null().key("dec").null().key("raJ").null().key("decJ").null();
   }
   w.kv("az", wrap360(s.pointing.az / kDeg), 4).kv("alt", s.pointing.alt / kDeg, 4);
-  w.kv("lst", s.lst / kHourAngle, 5);
+  w.kv("lst", s.lst / kDeg, 4);
   w.key("axes").beginArray();
   for (int i = 0; i < 2; i++) {
     const motion::AxisStatus& a = s.axes[i];

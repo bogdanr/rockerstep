@@ -1,0 +1,7 @@
+{
+  "name": "dobctl-web",
+  "private": true,
+  "type": "module",
+  "description": "Phone interface of the dobctl telescope firmware. No dependencies to install: see README.md.",
+  "license": "GPL-3.0-or-later"
+}

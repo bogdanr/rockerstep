@@ -248,6 +248,7 @@ app::SysInfo EspHal::sysInfo() {
   const esp_partition_t* run = esp_ota_get_running_partition();
   esp_ota_img_states_t st;
   s.otaPendingVerify = run && esp_ota_get_state_partition(run, &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY;
+  if (run) s.partition = run->label;
   return s;
 }
 

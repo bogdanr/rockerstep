@@ -250,6 +250,7 @@ app::SysInfo SimHal::sysInfo() {
   s.uptimeUs = monoUs();
   s.mac = "00001A2B";
   s.simulator = true;
+  s.partition = "sim";
   return s;
 }
 

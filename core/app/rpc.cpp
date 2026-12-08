@@ -206,7 +206,8 @@ RpcResult App::rpc(const std::string& m, const json::Value& a, int clientId) {
     double raJ, decJ;
     if (!parseSky(a, raJ, decJ, err)) return RpcResult::err("BAD_PARAM", err);
     int id = 0;
-    motion::Err e = alignment_.calibAdd(utcNow(), raJ, decJ, a["name"].asStr(), &id);
+    motion::Err e =
+        alignment_.calibAdd(utcNow(), raJ, decJ, numArg(a, "pmra", 0), numArg(a, "pmdec", 0), a["name"].asStr(), &id);
     if (e != motion::Err::Ok) return motionResult(e);
     json::Value r = alignment_.statusJson();
     r.set("id", id);

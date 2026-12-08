@@ -27,6 +27,7 @@ enum class Err : uint8_t {
   DriveFree,     // drive disengaged
   BadParam,
   NoTarget,
+  NearSun,       // target too close to the Sun while the Sun is up
 };
 const char* errCode(Err e);
 const char* errText(Err e);
@@ -161,6 +162,8 @@ class Mount {
   void addAlertLocked(const std::string& code, const std::string& text, int level, int64_t nowUs);
   void clearAlertLocked(const std::string& code);
   void stopJogLocked(int64_t nowUs);
+  // Angle between an apparent RA/Dec and the Sun when the Sun is up (> -2 deg), else a large value.
+  double sunDistanceLocked(const astro::Frame& f, double raApp, double decApp) const;
   void publishRefsLocked();
   bool axisForcedFree(int i) const { return userFree_[i] || switchFree_[i] || slipLatched_[i]; }
 
@@ -194,6 +197,7 @@ class Mount {
 
   int64_t guideUntilUs_[4] = {0, 0, 0, 0};
   int64_t lastPlannerUs_ = 0;
+  int64_t lastSunCheckUs_ = 0;
   double raDrift_ = 0;             // rad/s added to target RA (lunar/solar)
 
   bool userFree_[2] = {false, false};

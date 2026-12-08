@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en" class="night">
+<head>
+<meta charset="utf-8">
+<style>html,body{background:#000;margin:0;color:#a00}html.day,html.day body{background:#f1ede4;color:#48423a}.boot{display:grid;place-items:center;height:100vh;font:16px system-ui,sans-serif}</style>
+<script>try{var p=JSON.parse(localStorage.getItem('dob.prefs')||'{}');if(p.theme==='day')document.documentElement.className='day';document.documentElement.style.setProperty('--dim',p.dim||0.85)}catch(e){}</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark light">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:,">
+<title>Telescope</title>
+<!--APP-->
+<script type="importmap">{"imports":{"preact":"./vendor/preact.mjs","preact/hooks":"./vendor/hooks.mjs","htm":"./vendor/htm.mjs"}}</script>
+<link rel="stylesheet" href="src/app.css">
+<script type="module" src="src/main.js"></script>
+<!--/APP-->
+</head>
+<body><div id="app"><div class="boot">Telescope</div></div><noscript>This page needs JavaScript.</noscript></body>
+</html>

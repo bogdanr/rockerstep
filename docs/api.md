@@ -4,7 +4,8 @@ The telescope serves the web interface and talks to it over one WebSocket. Every
 contract between `core/app` (firmware) and `web/` (the phone interface).
 
 Conventions:
-- Angles in **degrees**, times in **milliseconds since 1970 UTC**, temperatures in °C.
+- Angles in **degrees** (including RA, local sidereal time `lst` and the encoder angles `tAz`/`tAlt`), times in
+  **milliseconds since 1970 UTC**, temperatures in °C.
 - `epoch`: `"J2000"` (default; catalogue coordinates) or `"JNOW"` (apparent, equator/equinox of date).
 - Azimuth is measured from North through East. Altitudes are true (refraction removed).
 - `null` means unknown/not available.
@@ -42,7 +43,7 @@ The client should send `time.set` right after connecting (phone clock), and send
 while a direction is held (the telescope stops 450 ms after the last one, and also when the socket closes).
 
 Error codes: `NO_TIME`, `NOT_ALIGNED`, `BELOW_HORIZON`, `OUT_OF_LIMITS`, `PARKED`, `NO_ENCODER`, `DRIVE_FREE`,
-`BAD_PARAM`, `NO_TARGET`, `NO_SAVED`, `FIT_FAILED`, `NO_SENSOR`, `TOO_BIG`, `STORE`, `UNKNOWN_METHOD`.
+`BAD_PARAM`, `NO_TARGET`, `NEAR_SUN`, `NO_SAVED`, `FIT_FAILED`, `NO_SENSOR`, `TOO_BIG`, `STORE`, `UNKNOWN_METHOD`.
 
 ## 3. Methods
 
@@ -150,7 +151,7 @@ Keys: 1-12 characters `a-z 0-9 _`. Used by the web app: `lists` (observing lists
  "time":{"valid":true,"src":"phone","tz":120},
  "mount":{"state":"tracking","tracking":true,"aligned":true,"parked":false,"slewing":false,"speed":2,
    "rate":"sidereal","guiding":false,
-   "ra":250.5,"dec":36.4,"raJ":250.4,"decJ":36.46,"az":80.1,"alt":55.3,"lst":17.2,
+   "ra":250.5,"dec":36.4,"raJ":250.4,"decJ":36.46,"az":80.1,"alt":55.3,"lst":258.0,
    "axes":[{"enc":80.1,"err":1.2,"rate":0.003,"ok":true,"free":false,"userFree":false,"slip":false,"limit":false},{...}],
    "target":{"name":"M13","ra":..,"dec":..,"raJ":..,"decJ":..,"az":..,"alt":..,"dAz":-1.2,"dAlt":0.4,
              "dist":1.27,"inField":false,"reachable":true} | null},
@@ -182,7 +183,8 @@ Keys: 1-12 characters `a-z 0-9 _`. Used by the web app: `lists` (observing lists
   13,371 objects. `m` Messier no. (0 = none), `c` Caldwell no., `h400` 1/0, `type` OpenNGC code
   (G, GPair, GTrpl, GGroup, GCl, OCl, Cl+N, *Ass, PN, HII, EmN, RfN, Neb, SNR, DrkN, Nova, *, **, Other),
   `maj`/`min` arcmin, `sb` surface brightness.
-- `dso_alias.json`: `{"NGC 2244":"NGC 2239", ...}` duplicates folded into another id (search must use it).
+- `dso_alias.json`: `{"v":1,"src":..,"alias":{"NGC 2244":"NGC 2239", ...}}` duplicates folded into another id
+  (search must use it).
 - `lines.json`: `{"v":1,"lines":[{"con":"UMa","pts":[[[ra,dec],...],...]}],"labels":[{"con","name","ra","dec"}]}`.
   Polylines may cross RA 0/360: draw on the sphere.
 - Sun, Moon and planets are computed in the browser (astronomy-engine).
@@ -199,6 +201,15 @@ Inputs: two captures `c1, c2` (`mAz, mAlt` in degrees, `t` in ms) of bright obje
 4. Handedness: the sign of `(m1 × m2)·up` must equal the sign of `(s1 × s2)·up`.
 5. Score = angle mismatch + 0.1 × altitude mismatch; best pair wins if it is clearly better than the second
    (score difference > 0.3°), otherwise ask the user to pick from the top 3 or add a third star.
+
+The web app uses this as its `'spec'` model and by default a refined `'fit'` model (`web/src/lib/starid.js`):
+the same candidate filters (steps 1-4), but each candidate pair also gets its own estimate of the altitude-zero
+error `e` (the bubble-level zero is never perfect; a common altitude error changes the angle between two
+pointings by up to ~1.2 e) and of the base tilt (a rotation fitted to the pair). Score =
+(angle mismatch / 0.3°)² + (e / 0.7°)² + (tilt / 1.5°)² + 0.5 × magnitude (people pick bright stars). The best
+pair is accepted when it beats the second by 4 score units and its fit alone scores below 9; otherwise the user
+picks from the top 3 or adds a third star. In simulation (0.2° noise, random sites and times): level base 88.5 %
+identified automatically, 11.5 % user pick, 0 % confidently wrong (the plain `'spec'` scoring: 62.5 / 31.8 / 2.8 %).
 
 ## 7. Settings object (`settings.get`)
 

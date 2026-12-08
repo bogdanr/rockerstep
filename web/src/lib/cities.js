@@ -1,0 +1,126 @@
+// A small built-in list of towns for setting the location without internet.
+// [name, country, lat, lon (east +), elevation m]. The nearest town is precise enough: the alignment
+// absorbs location errors of a few tens of kilometres.
+export const CITIES = [
+  // Romania
+  ['București', 'Romania', 44.427, 26.103, 80], ['Cluj-Napoca', 'Romania', 46.771, 23.624, 360],
+  ['Timișoara', 'Romania', 45.749, 21.209, 90], ['Iași', 'Romania', 47.159, 27.601, 95],
+  ['Constanța', 'Romania', 44.160, 28.635, 25], ['Craiova', 'Romania', 44.330, 23.795, 100],
+  ['Brașov', 'Romania', 45.643, 25.589, 600], ['Galați', 'Romania', 45.435, 28.008, 55],
+  ['Ploiești', 'Romania', 44.937, 26.013, 150], ['Oradea', 'Romania', 47.047, 21.919, 130],
+  ['Brăila', 'Romania', 45.269, 27.958, 20], ['Arad', 'Romania', 46.187, 21.312, 110],
+  ['Pitești', 'Romania', 44.857, 24.869, 290], ['Sibiu', 'Romania', 45.798, 24.126, 415],
+  ['Bacău', 'Romania', 46.567, 26.915, 165], ['Târgu Mureș', 'Romania', 46.543, 24.558, 330],
+  ['Baia Mare', 'Romania', 47.657, 23.585, 230], ['Buzău', 'Romania', 45.150, 26.833, 95],
+  ['Botoșani', 'Romania', 47.749, 26.669, 160], ['Satu Mare', 'Romania', 47.790, 22.890, 125],
+  ['Râmnicu Vâlcea', 'Romania', 45.105, 24.376, 240], ['Suceava', 'Romania', 47.651, 26.256, 325],
+  ['Piatra Neamț', 'Romania', 46.928, 26.371, 345], ['Drobeta-Turnu Severin', 'Romania', 44.637, 22.660, 65],
+  ['Focșani', 'Romania', 45.697, 27.186, 55], ['Târgoviște', 'Romania', 44.925, 25.457, 280],
+  ['Bistrița', 'Romania', 47.133, 24.500, 360], ['Reșița', 'Romania', 45.301, 21.889, 245],
+  ['Tulcea', 'Romania', 45.179, 28.805, 30], ['Slatina', 'Romania', 44.430, 24.364, 135],
+  ['Călărași', 'Romania', 44.200, 27.333, 15], ['Alba Iulia', 'Romania', 46.067, 23.583, 330],
+  ['Giurgiu', 'Romania', 43.904, 25.970, 25], ['Deva', 'Romania', 45.883, 22.900, 190],
+  ['Hunedoara', 'Romania', 45.750, 22.900, 240], ['Zalău', 'Romania', 47.191, 23.057, 280],
+  ['Sfântu Gheorghe', 'Romania', 45.867, 25.783, 525], ['Vaslui', 'Romania', 46.638, 27.729, 110],
+  ['Miercurea Ciuc', 'Romania', 46.359, 25.802, 660], ['Slobozia', 'Romania', 44.564, 27.366, 25],
+  ['Alexandria', 'Romania', 43.969, 25.333, 40], ['Mangalia', 'Romania', 43.817, 28.583, 10],
+  ['Sighișoara', 'Romania', 46.220, 24.796, 350], ['Mediaș', 'Romania', 46.167, 24.350, 290],
+  ['Petroșani', 'Romania', 45.417, 23.367, 610], ['Făgăraș', 'Romania', 45.845, 24.971, 430],
+  ['Sinaia', 'Romania', 45.350, 25.551, 800], ['Câmpulung', 'Romania', 45.268, 25.046, 600],
+  ['Roman', 'Romania', 46.920, 26.930, 190], ['Turda', 'Romania', 46.567, 23.783, 320],
+  ['Lugoj', 'Romania', 45.689, 21.903, 125], ['Târgu Jiu', 'Romania', 45.050, 23.283, 205],
+  ['Bârlad', 'Romania', 46.230, 27.670, 85], ['Onești', 'Romania', 46.250, 26.760, 230],
+  ['Chișinău', 'Moldova', 47.011, 28.863, 85],
+  // Europe
+  ['London', 'United Kingdom', 51.507, -0.128, 20], ['Edinburgh', 'United Kingdom', 55.953, -3.188, 50],
+  ['Manchester', 'United Kingdom', 53.481, -2.243, 40], ['Dublin', 'Ireland', 53.350, -6.260, 20],
+  ['Paris', 'France', 48.857, 2.352, 35], ['Lyon', 'France', 45.764, 4.836, 170],
+  ['Marseille', 'France', 43.297, 5.370, 20], ['Berlin', 'Germany', 52.520, 13.405, 35],
+  ['Hamburg', 'Germany', 53.551, 9.994, 10], ['Munich', 'Germany', 48.137, 11.576, 520],
+  ['Frankfurt', 'Germany', 50.110, 8.682, 110], ['Amsterdam', 'Netherlands', 52.370, 4.895, 0],
+  ['Brussels', 'Belgium', 50.850, 4.352, 60], ['Zurich', 'Switzerland', 47.377, 8.540, 410],
+  ['Geneva', 'Switzerland', 46.204, 6.143, 375], ['Vienna', 'Austria', 48.208, 16.373, 190],
+  ['Madrid', 'Spain', 40.417, -3.704, 650], ['Barcelona', 'Spain', 41.385, 2.173, 10],
+  ['Seville', 'Spain', 37.389, -5.984, 10], ['La Palma (Roque)', 'Spain', 28.756, -17.892, 2300],
+  ['Tenerife (Teide)', 'Spain', 28.300, -16.510, 2390], ['Lisbon', 'Portugal', 38.722, -9.139, 50],
+  ['Porto', 'Portugal', 41.158, -8.629, 100], ['Rome', 'Italy', 41.903, 12.496, 20],
+  ['Milan', 'Italy', 45.464, 9.190, 120], ['Naples', 'Italy', 40.852, 14.268, 20],
+  ['Palermo', 'Italy', 38.116, 13.361, 15], ['Valletta', 'Malta', 35.899, 14.514, 50],
+  ['Copenhagen', 'Denmark', 55.676, 12.568, 10], ['Stockholm', 'Sweden', 59.329, 18.069, 20],
+  ['Oslo', 'Norway', 59.914, 10.752, 20], ['Helsinki', 'Finland', 60.170, 24.938, 20],
+  ['Reykjavík', 'Iceland', 64.147, -21.942, 20], ['Tallinn', 'Estonia', 59.437, 24.754, 30],
+  ['Riga', 'Latvia', 56.950, 24.105, 10], ['Vilnius', 'Lithuania', 54.687, 25.280, 110],
+  ['Warsaw', 'Poland', 52.230, 21.012, 100], ['Kraków', 'Poland', 50.065, 19.945, 220],
+  ['Prague', 'Czechia', 50.076, 14.438, 200], ['Bratislava', 'Slovakia', 48.149, 17.107, 140],
+  ['Budapest', 'Hungary', 47.498, 19.040, 100], ['Ljubljana', 'Slovenia', 46.057, 14.506, 295],
+  ['Zagreb', 'Croatia', 45.815, 15.982, 130], ['Sarajevo', 'Bosnia and Herzegovina', 43.857, 18.413, 520],
+  ['Belgrade', 'Serbia', 44.787, 20.457, 117], ['Skopje', 'North Macedonia', 41.998, 21.425, 240],
+  ['Tirana', 'Albania', 41.328, 19.819, 110], ['Sofia', 'Bulgaria', 42.698, 23.322, 550],
+  ['Varna', 'Bulgaria', 43.214, 27.915, 50], ['Athens', 'Greece', 37.984, 23.728, 70],
+  ['Thessaloniki', 'Greece', 40.640, 22.944, 20], ['Istanbul', 'Türkiye', 41.008, 28.978, 40],
+  ['Ankara', 'Türkiye', 39.934, 32.860, 940], ['Nicosia', 'Cyprus', 35.186, 33.382, 150],
+  ['Kyiv', 'Ukraine', 50.450, 30.523, 180], ['Odesa', 'Ukraine', 46.482, 30.723, 40],
+  ['Minsk', 'Belarus', 53.904, 27.562, 220], ['Moscow', 'Russia', 55.756, 37.617, 150],
+  ['Saint Petersburg', 'Russia', 59.934, 30.336, 5],
+  // Americas
+  ['New York', 'USA', 40.713, -74.006, 10], ['Boston', 'USA', 42.360, -71.059, 10],
+  ['Washington', 'USA', 38.907, -77.037, 20], ['Atlanta', 'USA', 33.749, -84.388, 320],
+  ['Miami', 'USA', 25.762, -80.192, 2], ['Chicago', 'USA', 41.878, -87.630, 180],
+  ['Houston', 'USA', 29.760, -95.370, 15], ['Dallas', 'USA', 32.777, -96.797, 130],
+  ['Denver', 'USA', 39.739, -104.990, 1610], ['Phoenix', 'USA', 33.448, -112.074, 330],
+  ['Tucson', 'USA', 32.222, -110.975, 730], ['Los Angeles', 'USA', 34.052, -118.244, 90],
+  ['San Francisco', 'USA', 37.775, -122.419, 15], ['Seattle', 'USA', 47.606, -122.332, 50],
+  ['Anchorage', 'USA', 61.218, -149.900, 30], ['Honolulu', 'USA', 21.307, -157.858, 5],
+  ['Toronto', 'Canada', 43.653, -79.383, 76], ['Montreal', 'Canada', 45.502, -73.567, 30],
+  ['Calgary', 'Canada', 51.045, -114.072, 1045], ['Vancouver', 'Canada', 49.283, -123.121, 10],
+  ['Mexico City', 'Mexico', 19.433, -99.133, 2240], ['Havana', 'Cuba', 23.113, -82.366, 50],
+  ['Bogotá', 'Colombia', 4.711, -74.072, 2640], ['Caracas', 'Venezuela', 10.481, -66.904, 900],
+  ['Quito', 'Ecuador', -0.180, -78.468, 2850], ['Lima', 'Peru', -12.046, -77.043, 150],
+  ['Santiago', 'Chile', -33.449, -70.669, 570], ['La Serena', 'Chile', -29.903, -71.252, 30],
+  ['San Pedro de Atacama', 'Chile', -22.911, -68.200, 2400], ['Buenos Aires', 'Argentina', -34.604, -58.382, 25],
+  ['Montevideo', 'Uruguay', -34.901, -56.164, 40], ['São Paulo', 'Brazil', -23.551, -46.633, 760],
+  ['Rio de Janeiro', 'Brazil', -22.907, -43.173, 10],
+  // Africa and Middle East
+  ['Cairo', 'Egypt', 30.044, 31.236, 25], ['Casablanca', 'Morocco', 33.573, -7.590, 50],
+  ['Marrakesh', 'Morocco', 31.630, -8.008, 470], ['Algiers', 'Algeria', 36.754, 3.059, 25],
+  ['Tunis', 'Tunisia', 36.806, 10.181, 10], ['Dakar', 'Senegal', 14.716, -17.467, 20],
+  ['Accra', 'Ghana', 5.604, -0.187, 60], ['Lagos', 'Nigeria', 6.524, 3.379, 40],
+  ['Addis Ababa', 'Ethiopia', 9.030, 38.740, 2355], ['Nairobi', 'Kenya', -1.292, 36.822, 1795],
+  ['Windhoek', 'Namibia', -22.560, 17.066, 1655], ['Johannesburg', 'South Africa', -26.204, 28.047, 1750],
+  ['Cape Town', 'South Africa', -33.925, 18.424, 20], ['Jerusalem', 'Israel', 31.769, 35.216, 750],
+  ['Tel Aviv', 'Israel', 32.085, 34.782, 10], ['Riyadh', 'Saudi Arabia', 24.713, 46.675, 610],
+  ['Dubai', 'UAE', 25.205, 55.271, 10], ['Tehran', 'Iran', 35.689, 51.389, 1200],
+  // Asia and Oceania
+  ['Tbilisi', 'Georgia', 41.716, 44.783, 500], ['Yerevan', 'Armenia', 40.179, 44.499, 990],
+  ['Baku', 'Azerbaijan', 40.409, 49.867, 0], ['Tashkent', 'Uzbekistan', 41.299, 69.240, 455],
+  ['Almaty', 'Kazakhstan', 43.222, 76.851, 800], ['Novosibirsk', 'Russia', 55.008, 82.935, 150],
+  ['Karachi', 'Pakistan', 24.861, 67.010, 10], ['Delhi', 'India', 28.614, 77.209, 215],
+  ['Mumbai', 'India', 19.076, 72.878, 15], ['Bangalore', 'India', 12.972, 77.595, 920],
+  ['Kathmandu', 'Nepal', 27.717, 85.324, 1400], ['Bangkok', 'Thailand', 13.756, 100.502, 5],
+  ['Hanoi', 'Vietnam', 21.028, 105.854, 15], ['Kuala Lumpur', 'Malaysia', 3.139, 101.687, 60],
+  ['Singapore', 'Singapore', 1.352, 103.820, 15], ['Jakarta', 'Indonesia', -6.208, 106.846, 8],
+  ['Manila', 'Philippines', 14.600, 120.984, 10], ['Hong Kong', 'China', 22.320, 114.170, 30],
+  ['Shanghai', 'China', 31.230, 121.474, 5], ['Beijing', 'China', 39.904, 116.407, 45],
+  ['Ulaanbaatar', 'Mongolia', 47.886, 106.906, 1350], ['Taipei', 'Taiwan', 25.033, 121.565, 10],
+  ['Seoul', 'South Korea', 37.567, 126.978, 40], ['Tokyo', 'Japan', 35.676, 139.650, 40],
+  ['Vladivostok', 'Russia', 43.116, 131.882, 50], ['Perth', 'Australia', -31.951, 115.861, 20],
+  ['Darwin', 'Australia', -12.463, 130.842, 30], ['Adelaide', 'Australia', -34.929, 138.601, 50],
+  ['Melbourne', 'Australia', -37.814, 144.963, 30], ['Canberra', 'Australia', -35.281, 149.130, 580],
+  ['Sydney', 'Australia', -33.869, 151.209, 20], ['Brisbane', 'Australia', -27.470, 153.026, 20],
+  ['Auckland', 'New Zealand', -36.848, 174.763, 30], ['Wellington', 'New Zealand', -41.287, 174.776, 20],
+  ['Christchurch', 'New Zealand', -43.532, 172.637, 10], ['Lake Tekapo', 'New Zealand', -44.004, 170.477, 710],
+];
+
+// Nearest town to a position (for showing "near Sibiu").
+export function nearestCity(lat, lon) {
+  let best = null, bestD = Infinity;
+  const r = Math.PI / 180;
+  for (const c of CITIES) {
+    const d = Math.acos(Math.min(1, Math.sin(lat * r) * Math.sin(c[2] * r) + Math.cos(lat * r) * Math.cos(c[2] * r) * Math.cos((lon - c[3]) * r)));
+    if (d < bestD) {
+      bestD = d;
+      best = c;
+    }
+  }
+  return best ? { name: best[0], country: best[1], lat: best[2], lon: best[3], elev: best[4], km: bestD * 6371 } : null;
+}

@@ -24,8 +24,8 @@ model::AlignPoint pointFrom(const json::Value& o) {
   model::AlignPoint p;
   p.id = o["id"].asInt();
   p.unixUs = static_cast<int64_t>(o["t"].asNum() * 1000.0);
-  p.tAz = o["tAz"].asNum();
-  p.tAlt = o["tAlt"].asNum();
+  p.tAz = o["tAz"].asNum() * kDeg;
+  p.tAlt = o["tAlt"].asNum() * kDeg;
   p.raJ = o["ra"].asNum() * kDeg;
   p.decJ = o["dec"].asNum() * kDeg;
   p.pmra = o["pmra"].asNum();
@@ -168,12 +168,15 @@ bool Alignment::sameSpot() {
   return true;
 }
 
-motion::Err Alignment::calibAdd(int64_t utcNow, double raJ, double decJ, const std::string& name, int* newId) {
+motion::Err Alignment::calibAdd(int64_t utcNow, double raJ, double decJ, double pmra, double pmdec,
+                                const std::string& name, int* newId) {
   model::AlignPoint p;
   if (!mount_.currentEncoder(p.tAz, p.tAlt)) return motion::Err::NoEncoder;
   p.unixUs = utcNow;
   p.raJ = wrap2Pi(raJ);
   p.decJ = decJ;
+  p.pmra = pmra;
+  p.pmdec = pmdec;
   p.name = name;
   std::lock_guard<std::mutex> lk(mu_);
   p.id = nextId_++;
@@ -241,8 +244,8 @@ json::Value Alignment::pointsJson(const std::vector<model::AlignPoint>& pts) con
     o.set("dec", p.decJ / kDeg);
     o.set("pmra", p.pmra);
     o.set("pmdec", p.pmdec);
-    o.set("tAz", p.tAz);
-    o.set("tAlt", p.tAlt);
+    o.set("tAz", p.tAz / kDeg);
+    o.set("tAlt", p.tAlt / kDeg);
     o.set("enabled", p.enabled);
     o.set("resAz", p.resAz / kArcsec);
     o.set("resAlt", p.resAlt / kArcsec);

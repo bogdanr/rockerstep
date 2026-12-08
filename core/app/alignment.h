@@ -34,7 +34,8 @@ class Alignment {
   bool hasSavedSpot() const;
 
   // Sky calibration points (separate list; fits the mechanical terms).
-  motion::Err calibAdd(int64_t utcNow, double raJ, double decJ, const std::string& name, int* newId = nullptr);
+  motion::Err calibAdd(int64_t utcNow, double raJ, double decJ, double pmra, double pmdec, const std::string& name,
+                       int* newId = nullptr);
   bool calibRemove(int id);
   void calibClear();
   model::CalibrationResult calibFit(bool apply);
