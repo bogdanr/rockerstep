@@ -117,9 +117,9 @@ TEST("lx200: identification, precision, split and batched commands, unknown comm
   sim::SimRunner r(30);
   Lx200 s(r.app);
   CHECK_EQ_STR(lx(s, "\x06"), "A");
-  CHECK_EQ_STR(lx(s, ":GVP#"), "dobctl#");
+  CHECK_EQ_STR(lx(s, ":GVP#"), "Rockerstep#");
   CHECK_EQ_STR(lx(s, ":GVN#"), "0.1.0#");
-  CHECK_EQ_STR(lx(s, ":GVF#"), "dobctl 0.1.0#");
+  CHECK_EQ_STR(lx(s, ":GVF#"), "Rockerstep 0.1.0#");
   std::string date = lx(s, ":GVD#");
   CHECK(date.size() == 12 && date[3] == ' ' && date[6] == ' ' && date.back() == '#');
   std::string tm = lx(s, ":GVT#");
@@ -127,8 +127,8 @@ TEST("lx200: identification, precision, split and batched commands, unknown comm
   // Split across packets, several per packet, Stellarium's leading '#'.
   CHECK_EQ_STR(lx(s, ":GV"), "");
   CHECK_EQ_STR(lx(s, "P"), "");
-  CHECK_EQ_STR(lx(s, "#"), "dobctl#");
-  CHECK_EQ_STR(lx(s, "#:GVN#:GT#\r\n:GVP#"), "0.1.0#60.1#dobctl#");
+  CHECK_EQ_STR(lx(s, "#"), "Rockerstep#");
+  CHECK_EQ_STR(lx(s, "#:GVN#:GT#\r\n:GVP#"), "0.1.0#60.1#Rockerstep#");
   // Precision.
   CHECK(lx(s, ":GR#").size() == 9);   // HH:MM:SS#
   CHECK(lx(s, ":GD#").size() == 10);  // sDD*MM:SS#
@@ -149,7 +149,7 @@ TEST("lx200: identification, precision, split and batched commands, unknown comm
   CHECK_EQ_STR(lx(s, ":XYZ#:AA#:GVN#"), "0.1.0#");
   CHECK(r.app.logText().find("unknown command :XYZ#") != std::string::npos);
   // Overlong garbage is dropped without breaking the stream.
-  CHECK_EQ_STR(lx(s, ":" + std::string(200, 'x') + "#:GVP#"), "dobctl#");
+  CHECK_EQ_STR(lx(s, ":" + std::string(200, 'x') + "#:GVP#"), "Rockerstep#");
   CHECK_EQ_STR(lx(s, ":GW#"), "AN0#");
 }
 
@@ -357,7 +357,7 @@ TEST("basicenc: Q, H and V replies") {
   CHECK_EQ_STR(out, "36000-36000\r\n");
   out.clear();
   be.feed("xV\r\nQQ", 6, out);
-  CHECK(out.size() == 7 + 28 && out.substr(0, 7) == "dobctl\r");
+  CHECK(out.size() == 11 + 28 && out.substr(0, 11) == "Rockerstep\r");
   CHECK(call(r, "settings.set", R"({"proto":{"encoderCounts":8192}})").ok);
   r.run(1.1);
   out.clear();
@@ -428,7 +428,7 @@ TEST("alpaca: protocol rules, management API, discovery and the setup page") {
   sim::SimRunner r(40);
   AlpacaClient c(r.app);
   json::Value v = c.get("name");
-  CHECK_EQ_STR(v["Value"].asStr(), "dobctl Telescope");
+  CHECK_EQ_STR(v["Value"].asStr(), "Rockerstep Telescope");
   CHECK(v["ClientTransactionID"].asInt() == 101);
   CHECK(v["ServerTransactionID"].asInt() >= 1);
   CHECK(v["ErrorNumber"].asInt() == 0 && v["ErrorMessage"].asStr().empty());

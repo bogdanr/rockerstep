@@ -200,7 +200,7 @@ export function UpdateScreen() {
     } catch (e) {
       throw new Error('That file is not a telescope backup.');
     }
-    if (j.dobctl !== 1) throw new Error('That file is not a telescope backup.');
+    if (j.rockerstep !== 1) throw new Error('That file is not a telescope backup.');
     const r = await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: text });
     const res = await r.json().catch(() => ({}));
     if (!r.ok || !res.ok) throw new Error(res.error || `Restore failed (HTTP ${r.status}).`);
@@ -327,7 +327,7 @@ export function AboutScreen() {
   return html`<div class="page">
     <${PageTitle} title="About" onBack=${() => back(['more'])} />
     <div class="card"><h2>Telescope</h2>
-      <p class="soft">dobctl: open firmware for a home-built 16-inch GoTo Dobsonian. Free software under the GNU General Public License v3.</p>
+      <p class="soft">Rockerstep: open firmware for GoTo and push-to Dobsonian telescopes. Free software under the GNU General Public License v3.</p>
       ${sys && html`<${KV} rows=${[['Firmware', sys.fw], ['Built', sys.build], ['ESP-IDF', sys.idf], ['Chip', sys.chip], ['Up', fmtUptime(sys.uptime)], sys.simulator && ['Mode', 'simulator']]} />`}
     </div>
     <div class="card"><h3>Sky data</h3>
@@ -335,7 +335,7 @@ export function AboutScreen() {
       <p class="small soft">Deep-sky data: OpenNGC by Mattia Verga, CC BY-SA 4.0.</p>
       <p class="small soft">Constellation lines and label positions: d3-celestial, © 2015 Olaf Frohn, BSD-3-Clause.</p>
       <p class="small soft">Star names: IAU Working Group on Star Names.</p>
-      <p class="small soft">Caldwell numbers after Patrick Moore / Sky & Telescope; Herschel 400 list after the Astronomical League. Catalogue data modified for dobctl (subset, unit conversion, rounding).</p>
+      <p class="small soft">Caldwell numbers after Patrick Moore / Sky & Telescope; Herschel 400 list after the Astronomical League. Catalogue data modified for Rockerstep (subset, unit conversion, rounding).</p>
     </div>
     <div class="card"><h3>Software in this page</h3>
       <p class="small soft">Preact 11 (MIT, © Jason Miller), htm 3 (Apache-2.0, © Google), Astronomy Engine 2.1 (MIT, © Don Cross) for the Sun, Moon and planets. The licence texts come with the source code.</p>

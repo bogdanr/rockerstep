@@ -157,7 +157,7 @@ void App::begin() {
     }
     if (settings_.apSsid.empty()) {
       std::string mac = si.mac.size() >= 4 ? si.mac.substr(si.mac.size() - 4) : "0000";
-      settings_.apSsid = "Telescope-" + mac;
+      settings_.apSsid = "Rockerstep-" + mac;
       markSettingsDirty();
     }
     applySettingsLocked();
@@ -176,7 +176,7 @@ void App::begin() {
   }
   alignment_.clearDirty();
   hal_.wifiApply(wifi);
-  log("dobctl %s started (%s)", kFirmwareVersion, si.resetReason.c_str());
+  log("Rockerstep %s started (%s)", kFirmwareVersion, si.resetReason.c_str());
 }
 
 // ---------------------------------------------------------------- fast loop
@@ -579,7 +579,7 @@ void App::otaAbort() {
 
 std::string App::exportSettings() {
   json::Value r = json::Value::object();
-  r.set("dobctl", 1);
+  r.set("rockerstep", 1);
   r.set("version", kFirmwareVersion);
   {
     std::lock_guard<std::mutex> lk(settingsMu_);
@@ -602,7 +602,7 @@ std::string App::exportSettings() {
 bool App::importSettings(const std::string& text, std::string& err) {
   json::Value j = json::Value::parse(text, &err);
   if (!err.empty()) return false;
-  if (j["dobctl"].asInt() != 1 || !j["settings"].isObject()) {
+  if (j["rockerstep"].asInt() != 1 || !j["settings"].isObject()) {
     err = "not a telescope settings file";
     return false;
   }

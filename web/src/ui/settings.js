@@ -352,7 +352,7 @@ function WifiPage() {
       <${Field} type="password" label="Password (8-63 characters)" value=${w.apPass} autocomplete="new-password" onCommit=${(v) => saveSettings({ wifi: { apPass: v } }).catch((e) => toast(e.message, { error: true }))} />
       <${FieldFor} s=${s} path="wifi.apChannel" label="Channel" kind="num" extra=${{ min: 1, max: 11 }} />
       <${FieldFor} s=${s} path="wifi.apAlways" label="Always on" kind="bool" extra=${{ help: 'Off = only when the home WiFi is not in range.' }} />
-      <${FieldFor} s=${s} path="wifi.hostname" label="Name at home" kind="text" extra=${{ help: `At home, open http://${s.wifi.hostname || 'telescope'}.local (letters, digits and -).` }} />
+      <${FieldFor} s=${s} path="wifi.hostname" label="Name at home" kind="text" extra=${{ help: `At home, open http://${s.wifi.hostname || 'rockerstep'}.local (letters, digits and -).` }} />
     </div>
     <div class="card fields">
       <h3>Home WiFi</h3>

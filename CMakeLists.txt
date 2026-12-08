@@ -1,6 +1,6 @@
 # Host build: unit tests and the Linux simulator. The ESP32 build lives in platform/esp32.
 cmake_minimum_required(VERSION 3.16)
-project(dobctl_host CXX C ASM)
+project(rockerstep_host CXX C ASM)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

@@ -48,7 +48,7 @@ CATALOGS = ["stars.json", "dso.json", "lines.json", "dso_alias.json"]
 
 PLACEHOLDER = b"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>Telescope</title></head>
+<title>Rockerstep</title></head>
 <body style="font-family:sans-serif;max-width:32em;margin:2em auto;padding:0 1em">
 <h1>Telescope</h1>
 <p>The web interface was not built into this firmware (web/dist was missing when it was compiled).</p>

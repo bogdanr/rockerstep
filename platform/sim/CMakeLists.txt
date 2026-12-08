@@ -1,4 +1,4 @@
-# dobctl-sim: the firmware core on Linux with the simulated telescope, in real time, with the network
+# rockerstep-sim: the firmware core on Linux with the simulated telescope, in real time, with the network
 # stack. The web interface (web/dist, if built) and the catalogues are embedded like on the board.
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 find_package(Threads REQUIRED)
@@ -17,6 +17,6 @@ add_custom_command(
   COMMENT "Embedding the web interface and the catalogues"
   VERBATIM)
 
-add_executable(dobctl-sim main.cpp ${DOB_ASSETS_OUT}/assets_data.S ${DOB_ASSETS_OUT}/assets_table.cpp)
-target_link_libraries(dobctl-sim PRIVATE dobsimworld dobcore Threads::Threads)
-target_compile_options(dobctl-sim PRIVATE $<$<COMPILE_LANGUAGE:CXX>:${DOB_WARN}>)
+add_executable(rockerstep-sim main.cpp ${DOB_ASSETS_OUT}/assets_data.S ${DOB_ASSETS_OUT}/assets_table.cpp)
+target_link_libraries(rockerstep-sim PRIVATE dobsimworld dobcore Threads::Threads)
+target_compile_options(rockerstep-sim PRIVATE $<$<COMPILE_LANGUAGE:CXX>:${DOB_WARN}>)

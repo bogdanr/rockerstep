@@ -49,12 +49,12 @@ export async function freePort(kind = 'tcp') {
 }
 
 function findSim() {
-  const candidates = [process.env.DOBCTL_SIM, path.join(repoRoot, 'build', 'platform', 'sim', 'dobctl-sim')];
+  const candidates = [process.env.ROCKERSTEP_SIM, path.join(repoRoot, 'build', 'platform', 'sim', 'rockerstep-sim')];
   for (const c of candidates) if (c && fs.existsSync(c)) return c;
-  throw new Error('dobctl-sim not found: set DOBCTL_SIM=/path/to/dobctl-sim (or DOB_TARGET for a running firmware)');
+  throw new Error('rockerstep-sim not found: set ROCKERSTEP_SIM=/path/to/rockerstep-sim (or DOB_TARGET for a running firmware)');
 }
 
-// Starts dobctl-sim on free ports (or returns the external target). Options: maxClients, dns.
+// Starts rockerstep-sim on free ports (or returns the external target). Options: maxClients, dns.
 export async function startTarget(opts = {}) {
   if (external && !opts.forceSim) {
     const { host, ports } = parseTarget(process.env.DOB_TARGET);
@@ -80,8 +80,8 @@ export async function startTarget(opts = {}) {
   proc.stderr.on('data', (d) => { out += d; });
   const deadline = Date.now() + 15000;
   while (!out.includes(' ready: ')) {
-    if (proc.exitCode !== null) throw new Error(`dobctl-sim exited: ${out}`);
-    if (Date.now() > deadline) throw new Error(`dobctl-sim did not start: ${out}`);
+    if (proc.exitCode !== null) throw new Error(`rockerstep-sim exited: ${out}`);
+    if (Date.now() > deadline) throw new Error(`rockerstep-sim did not start: ${out}`);
     await delay(20);
   }
   return {

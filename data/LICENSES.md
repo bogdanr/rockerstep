@@ -11,7 +11,7 @@ and serves to the web app. `data/tools/build_catalog.py` regenerates them from p
 | `data/catalog/dso.json` | OpenNGC v20260501 (+ Messier/Caldwell/Herschel 400 membership, see below) | CC BY-SA 4.0 |
 | `data/catalog/dso_alias.json` | OpenNGC v20260501 | CC BY-SA 4.0 |
 | `data/catalog/lines.json` | d3-celestial constellation data | BSD-3-Clause |
-| `data/tools/build_catalog.py` | (dobctl code) | GPL-3.0-or-later |
+| `data/tools/build_catalog.py` | (Rockerstep code) | GPL-3.0-or-later |
 
 Creative Commons lists GPLv3 as a (one-way) compatible licence for adaptations of BY-SA 4.0 material
 (<https://creativecommons.org/share-your-work/licensing-considerations/compatible-licenses/>). That matters only if the data is ever compiled
@@ -24,7 +24,7 @@ into GPL code rather than shipped as separate files.
 > Constellation lines and label positions: d3-celestial, © 2015 Olaf Frohn, BSD-3-Clause.
 > Star names: IAU Working Group on Star Names.
 > Caldwell numbers after Patrick Moore / Sky & Telescope; Herschel 400 list after the
-> Astronomical League. Catalogue data modified for dobctl (subset, unit conversion, rounding).
+> Astronomical League. Catalogue data modified for Rockerstep (subset, unit conversion, rounding).
 
 ## HYG Database (stars.json)
 
@@ -34,7 +34,7 @@ into GPL code rather than shipped as separate files.
   <https://creativecommons.org/licenses/by-sa/4.0/>.
 - HYG compiles the Hipparcos, Yale Bright Star and Gliese catalogues. Its proper names come from
   the IAU Working Group on Star Names (IAU material is published under CC BY 4.0).
-- Changes made for dobctl: only stars with V ≤ 6.5 (Sun removed); only the columns ra, dec, pmra,
+- Changes made for Rockerstep: only stars with V ≤ 6.5 (Sun removed); only the columns ra, dec, pmra,
   pmdec, mag, ci, proper, bayer/flam, hip, con. RA converted from hours to degrees. Values rounded
   (positions 4 decimals, proper motions to integers, magnitudes 2 decimals). Bayer designations
   rewritten with Greek letters. Non-IAU names removed. Rows sorted by magnitude.
@@ -49,7 +49,7 @@ into GPL code rather than shipped as separate files.
   <https://creativecommons.org/licenses/by-sa/4.0/>.
 - OpenNGC itself compiles data from NED, SIMBAD, HyperLeda, HEASARC tables and Harold Corwin's
   NGC/IC notes (see its README).
-- Changes made for dobctl: duplicate (`Dup`) and non-existent (`NonEx`) rows removed. Duplicate
+- Changes made for Rockerstep: duplicate (`Dup`) and non-existent (`NonEx`) rows removed. Duplicate
   designations kept as an alias map. Selected columns only, with sexagesimal coordinates
   converted to degrees and values rounded. Ids reformatted ("NGC0224" → "NGC 224"). Serpens
   Caput/Cauda merged to "Ser". Only the first common name kept. Messier, Caldwell and
@@ -75,7 +75,7 @@ These are lists of object identifications (facts), credited here:
 - Source: <https://github.com/ofrohn/d3-celestial>, files `data/constellations.lines.json` and
   `data/constellations.json`, commit `7e720a3de062059d4c5400a379146a601d9010e0`. The data is
   based on the IAU constellation pages, with label positions and some line changes by Olaf Frohn.
-- Changes made for dobctl: longitudes converted to RA 0–360°. Serpens line features merged.
+- Changes made for Rockerstep: longitudes converted to RA 0–360°. Serpens line features merged.
   Only the IAU name and label position kept per constellation. "Corona Austrina" renamed
   "Corona Australis".
 - `data/messier.json` from the same commit (SEDS Messier positions) is used by the build script

@@ -43,7 +43,7 @@ void BasicEncoder::feed(const char* data, size_t n, std::string& out) {
         break;
       }
       case 'V':
-        out += "dobctl\r";
+        out += "Rockerstep\r";
         break;
       default:
         break;

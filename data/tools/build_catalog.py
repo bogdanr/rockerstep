@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Part of dobctl. The generated data files keep the licences of their sources: see data/LICENSES.md.
-"""Build the dobctl sky catalogue from pinned upstream sources.
+# Part of Rockerstep. The generated data files keep the licences of their sources: see data/LICENSES.md.
+"""Build the Rockerstep sky catalogue from pinned upstream sources.
 
 Writes minified UTF-8 JSON to --out (default: data/catalog next to this tools/ folder):
 
@@ -712,7 +712,7 @@ def main():
     ap.add_argument("--out", default=os.path.normpath(os.path.join(here, "..", "catalog")),
                     help="output folder (default: %(default)s)")
     ap.add_argument("--cache", default=os.path.join(
-        os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "dobctl-catalog"),
+        os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "rockerstep-catalog"),
         help="download cache folder (default: %(default)s)")
     ap.add_argument("--offline", action="store_true", help="use cached downloads only")
     ap.add_argument("--no-verify", action="store_true",
@@ -720,7 +720,7 @@ def main():
     args = ap.parse_args()
 
     rep, fails, warns = [], [], []
-    rep.append("dobctl catalogue build, Python %s" % sys.version.split()[0])
+    rep.append("Rockerstep catalogue build, Python %s" % sys.version.split()[0])
     rep.append("== Sources")
     rep.append("  OpenNGC %s (mattiaverga/OpenNGC@%s), HYG %s (astronexus/HYG-Database@%s),"
                % (OPENNGC_VERSION, OPENNGC_COMMIT[:12], HYG_VERSION, HYG_COMMIT[:12]))

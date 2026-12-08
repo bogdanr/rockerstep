@@ -1,4 +1,4 @@
-# dobctl web API
+# Rockerstep web API
 
 The telescope serves the web interface and talks to it over one WebSocket. Everything here is the
 contract between `core/app` (firmware) and `web/` (the phone interface).
@@ -224,7 +224,7 @@ identified automatically, 11.5 % user pick, 0 % confidently wrong (the plain `'s
  "drivers":{"rsense":0.11,"stealthChop":false},
  "mount":{"parkAlt":89,"parkKeepAz":true,"parkAz":0,"horizonAlt":0,"guideRate":0.5,"jog":[4,16,240,0]},
  "optics":{"aperture":406,"focal":1829,"eyepieces":[{"name":"26 mm","focal":26,"afov":60}],"eyepiece":0,"fieldRadius":0.43},
- "wifi":{"apSsid":"Telescope-1A2B","apPass":"********","apChannel":6,"apAlways":true,"sta":[{"ssid":"Home","pass":"********"}],"hostname":"telescope"},
+ "wifi":{"apSsid":"Rockerstep-1A2B","apPass":"********","apChannel":6,"apAlways":true,"sta":[{"ssid":"Home","pass":"********"}],"hostname":"rockerstep"},
  "thermal":{"fanMode":"auto","fanHigh":1,"fanQuiet":0.5,"fanOnOff":false,"deltaHigh":1,"deltaOff":0.3,"noSensorMinutes":60,
             "heaterMode":"auto","heaterManual":0.3,"heaterMax":0.5,"spreadStart":5,"spreadFull":1,"mirrorOffset":0,
             "ntc":{"r25":10000,"beta":3950,"rParallel":10000}},

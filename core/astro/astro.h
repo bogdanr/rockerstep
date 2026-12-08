@@ -1,6 +1,6 @@
 // Time scales, sidereal time, precession/nutation/aberration, horizon coordinates and refraction.
 //
-// Conventions (used everywhere in dobctl):
+// Conventions (used everywhere in Rockerstep):
 // - Angles are radians unless a name says Deg.
 // - Time is UTC as Unix microseconds (int64). UT1 = UTC + site.dut1 (default 0).
 // - Longitude is east-positive.

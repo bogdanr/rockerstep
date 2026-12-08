@@ -1,7 +1,7 @@
-# dobctl: plan
+# rockerstep: plan
 
 Open firmware for the Lightbridge 16" GoTo base on one FYSETC E4 board (ESP32-WROOM-32, 16 MB flash,
-4× TMC2209). Replaces OnStepX. Working name `dobctl`; the user-facing name is "Telescope".
+4× TMC2209). Replaces OnStepX. Working name `rockerstep`; the user-facing name is "Telescope".
 
 Status: see the checklist at the end. Design decisions come from the 2026-12-08 discussion (BRIEF.md §42).
 
@@ -29,7 +29,7 @@ Status: see the checklist at the end. Design decisions come from the 2026-12-08 
 | Thermal | Mirror fan (auto from mirror vs air temperature, cool-down ETA, pause button); dew heater (auto from the dew point). |
 | Power | Battery gauge, low-battery warnings, heater and fan cut at critical level. |
 | Apps | LX200 (OnStep/Meade dialect), ASCOM Alpaca (with discovery), Basic Encoder (SkySafari push-to). |
-| Network | Own hotspot `Telescope-XXXX` away from home; joins home WiFi when in range; time from the phone; internet time at home. |
+| Network | Own hotspot `Rockerstep-XXXX` away from home; joins home WiFi when in range; time from the phone; internet time at home. |
 | Updates | Firmware update from the browser; automatic rollback if the new version doesn't come up. Settings backup/restore as a file. |
 | Diagnostics | Live plots (encoder vs motor, tracking error), self-tests per device, log download. |
 

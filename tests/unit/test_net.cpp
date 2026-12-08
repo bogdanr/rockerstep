@@ -217,7 +217,7 @@ TEST("net: WebSocket protocol errors are detected") {
 
 TEST("net: HTTP requests split across reads and pipelined") {
   std::string two =
-      "GET /a%20b/c?x=1&y=%41 HTTP/1.1\r\nHost: telescope.local\r\nX-Thing:  spaced value  \r\n\r\n"
+      "GET /a%20b/c?x=1&y=%41 HTTP/1.1\r\nHost: rockerstep.local\r\nX-Thing:  spaced value  \r\n\r\n"
       "POST /api/settings HTTP/1.1\r\nContent-Length: 11\r\nConnection: close\r\n\r\nhello world";
   for (size_t step : {size_t(1), size_t(3), size_t(7), two.size()}) {
     RequestReader r;
@@ -227,7 +227,7 @@ TEST("net: HTTP requests split across reads and pipelined") {
     CHECK_EQ_STR(reqs[0].method, "GET");
     CHECK_EQ_STR(reqs[0].path, "/a b/c");
     CHECK_EQ_STR(reqs[0].query, "x=1&y=%41");
-    CHECK(reqs[0].header("host") && *reqs[0].header("host") == "telescope.local");
+    CHECK(reqs[0].header("host") && *reqs[0].header("host") == "rockerstep.local");
     CHECK(reqs[0].header("x-thing") && *reqs[0].header("x-thing") == "spaced value");
     CHECK(reqs[0].wantsKeepAlive());
     CHECK_EQ_STR(reqs[1].body, "hello world");
@@ -570,7 +570,7 @@ TEST("net: server: API routes (settings backup and restore, log, telemetry, diag
   std::string got;
   c.send("GET /api/settings.json HTTP/1.1\r\n\r\n");
   CHECK(g.pump(c, got, [](const std::string& s) { return s.find("\"user\"") != std::string::npos; }));
-  CHECK(hasAll(got, {"Content-Disposition: attachment; filename=\"telescope-settings.json\"", "\"dobctl\":1"}));
+  CHECK(hasAll(got, {"Content-Disposition: attachment; filename=\"telescope-settings.json\"", "\"rockerstep\":1"}));
   std::string backup = got.substr(got.find("\r\n\r\n") + 4);
   // Change something, then restore the backup over HTTP.
   CHECK(simtest::call(g.r, "settings.set", R"({"site":{"lat":12.5}})").ok);
@@ -703,8 +703,8 @@ TEST("net: server: LX200 and Basic Encoder on the same port, Alpaca on its own p
   lx.send("#:GVP#");
   be.send("V");
   ap.send("GET /api/v1/telescope/0/interfaceversion?ClientTransactionID=9 HTTP/1.1\r\nHost: t\r\n\r\n");
-  CHECK(g.pump(lx, a, [](const std::string& s) { return s == "dobctl#"; }));
-  CHECK(g.pump(be, b, [](const std::string& s) { return s == "dobctl\r"; }));
+  CHECK(g.pump(lx, a, [](const std::string& s) { return s == "Rockerstep#"; }));
+  CHECK(g.pump(be, b, [](const std::string& s) { return s == "Rockerstep\r"; }));
   CHECK(g.pump(ap, c, [](const std::string& s) { return s.find("\"ErrorMessage\"") != std::string::npos; }));
   CHECK(hasAll(c, {"\"Value\":3", "\"ClientTransactionID\":9"}));
   // An LX200 move from a client that then disappears is stopped.
@@ -727,7 +727,7 @@ TEST("net: server: maxClients closes idle keep-alive connections first, then ref
   // Crowded (one slot left): replies say Connection: close.
   CHECK(ga.find("Connection: close") != std::string::npos);
   b.send(":GVP#");
-  CHECK(g.pump(b, gb, [](const std::string& s) { return s == "dobctl#"; }));
+  CHECK(g.pump(b, gb, [](const std::string& s) { return s == "Rockerstep#"; }));
   // `a` was closed after its reply. Now: b, an idle keep-alive HTTP client and another LX200 client.
   Client k(g.cfg.httpPort);
   g.spin(2);
@@ -739,14 +739,14 @@ TEST("net: server: maxClients closes idle keep-alive connections first, then ref
   g.spin(3);
   std::string g2, gk;
   l2.send(":GVP#");
-  CHECK(g.pump(l2, g2, [](const std::string& s) { return s == "dobctl#"; }));
+  CHECK(g.pump(l2, g2, [](const std::string& s) { return s == "Rockerstep#"; }));
   CHECK(!k.read(gk));  // closed by the server
   // A fifth: nothing idle to drop, refused.
   Client l3(g.cfg.lx200PortA);
   g.spin(3);
   std::string g3;
   l3.send(":GVP#");
-  CHECK(!g.pump(l3, g3, [](const std::string& s) { return s == "dobctl#"; }, 20));
+  CHECK(!g.pump(l3, g3, [](const std::string& s) { return s == "Rockerstep#"; }, 20));
   CHECK(g3.empty());
   CHECK(g.srv->clientCount() == 3);
   std::string gb2;

@@ -1,7 +1,7 @@
 // End-to-end tests over real sockets: web server, WebSocket RPC, LX200, Basic Encoder, Alpaca, discovery,
 // DNS, client limits, backup/restore and firmware upload.
 //
-//   DOBCTL_SIM=/path/to/dobctl-sim node --test tests/e2e/
+//   ROCKERSTEP_SIM=/path/to/rockerstep-sim node --test tests/e2e/
 //   DOB_TARGET=127.0.0.1:http=18080,alpaca=11111,lx200=4030,lx200b=9999 DOB_TIME_SCALE=10 node --test tests/e2e/
 //
 // With DOB_TARGET the tests use an already-running firmware (e.g. the ESP32 image in QEMU) instead of
@@ -100,8 +100,8 @@ test('HTTP: static files with gzip, ETag and 304, HEAD, catalogues, 404', { time
   // knows as its own: behind port forwarding its own address differs, and during the first setup a
   // foreign host is redirected to the portal.)
   const both = await L.rawExchange(T.host, T.ports.http,
-    'GET /api/log.txt HTTP/1.1\r\nHost: telescope.local\r\n\r\n' +
-    'GET /no-such-file HTTP/1.1\r\nHost: telescope.local\r\nConnection: close\r\n\r\n');
+    'GET /api/log.txt HTTP/1.1\r\nHost: rockerstep.local\r\n\r\n' +
+    'GET /no-such-file HTTP/1.1\r\nHost: rockerstep.local\r\nConnection: close\r\n\r\n');
   const text = both.toString('latin1');
   assert.match(text, /^HTTP\/1\.1 200 OK/);
   assert.match(text, /HTTP\/1\.1 404 Not Found/);
@@ -291,7 +291,7 @@ test('LX200: identification, position, GoTo, slewing flag, moves, disconnect', {
   const l = await L.Line.open(T.host, T.ports.lx200);
   try {
     assert.equal(await l.ask('\x06', { n: 1 }), 'A');
-    assert.equal(await l.ask(':GVP#', { re: /#$/ }), 'dobctl#');
+    assert.equal(await l.ask(':GVP#', { re: /#$/ }), 'Rockerstep#');
     assert.equal(await l.ask(':GVN#', { re: /#$/ }), '0.1.0#');
     const ra = await l.ask('#:GR#', { re: /#$/ });
     const dec = await l.ask(':GD#', { re: /#$/ });
@@ -342,7 +342,7 @@ test('Basic Encoder over TCP: counts follow the scope', { timeout: t(120000) }, 
     const h = await l.ask('H', { re: /\r\n$/ });
     assert.match(h, /^\d{5}-\d{5}\r\n$/);
     const n = Number(h.slice(0, 5));
-    assert.equal(await l.ask('V', { re: /\r$/ }), 'dobctl\r');
+    assert.equal(await l.ask('V', { re: /\r$/ }), 'Rockerstep\r');
     await rpc.ok('mount.stop');
     await delay(t(500));
     const q0 = await l.ask('Q', { re: /\r$/ });
@@ -483,7 +483,7 @@ test('maxClients: idle keep-alive sockets dropped first, new clients refused', {
       await delay(200);
       const again = await L.Line.open(M.host, M.ports.lx200);
       lines.push(again);
-      assert.equal(await again.ask(':GVP#', { re: /#$/ }), 'dobctl#');
+      assert.equal(await again.ask(':GVP#', { re: /#$/ }), 'Rockerstep#');
       for (const l of lines) assert.equal(await l.ask(':GVN#', { re: /#$/ }), '0.1.0#');
     } else {
       // Against a running firmware: open clients until one is refused; the limit holds.
@@ -554,7 +554,7 @@ test('settings backup and restore over HTTP', { timeout: t(180000) }, async (ctx
   assert.equal(r.status, 200);
   assert.match(r.headers['content-disposition'], /attachment; filename="telescope-settings.json"/);
   const backup = JSON.parse(r.body.toString());
-  assert.equal(backup.dobctl, 1);
+  assert.equal(backup.rockerstep, 1);
   const bad = await fetch(`http://${T.host}:${T.ports.http}/api/settings`,
     { method: 'POST', body: '{"not":"a backup"}' });
   assert.equal(bad.status, 400);

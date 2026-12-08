@@ -382,7 +382,7 @@ try {
 
   await step('backup and restore', async () => {
     const backup = await page.eval(`fetch('/api/settings.json').then((r) => r.json())`);
-    if (backup.dobctl !== 1) throw new Error('backup format');
+    if (backup.rockerstep !== 1) throw new Error('backup format');
     backup.settings.site.name = 'Restored Site';
     const r = await page.eval(`fetch('/api/settings', {method: 'POST', body: ${JSON.stringify(JSON.stringify(backup))}}).then((r) => r.json())`);
     if (!r.ok) throw new Error(`restore: ${JSON.stringify(r)}`);

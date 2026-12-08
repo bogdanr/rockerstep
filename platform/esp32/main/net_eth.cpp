@@ -26,16 +26,16 @@ class EthNet : public Network {
 #ifdef DOB_HAVE_MDNS
     if (mdns_init() == ESP_OK) {
       mdns_instance_name_set("Telescope (QEMU)");
-      mdns_service_add("Telescope", "_http", "_tcp", 80, nullptr, 0);
+      mdns_service_add("Rockerstep", "_http", "_tcp", 80, nullptr, 0);
     }
 #endif
   }
   void apply(const app::WifiConfig& cfg) override {
     std::lock_guard<std::mutex> lk(mu_);
     cfg_ = cfg;
-    if (netif_) esp_netif_set_hostname(netif_, cfg.hostname.empty() ? "telescope" : cfg.hostname.c_str());
+    if (netif_) esp_netif_set_hostname(netif_, cfg.hostname.empty() ? "rockerstep" : cfg.hostname.c_str());
 #ifdef DOB_HAVE_MDNS
-    mdns_hostname_set(cfg.hostname.empty() ? "telescope" : cfg.hostname.c_str());
+    mdns_hostname_set(cfg.hostname.empty() ? "rockerstep" : cfg.hostname.c_str());
 #endif
   }
   app::WifiStatus status() override {

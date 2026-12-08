@@ -15,7 +15,7 @@ struct WifiConfig {
     std::string ssid, pass;
   };
   std::vector<Net> sta;
-  std::string hostname = "telescope";
+  std::string hostname = "rockerstep";
 };
 
 struct WifiStatus {

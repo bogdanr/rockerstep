@@ -1,4 +1,4 @@
-// dobctl-sim: the firmware core on Linux, driving the simulated telescope in real time, with the full
+// rockerstep-sim: the firmware core on Linux, driving the simulated telescope in real time, with the full
 // network stack (web interface, WebSocket RPC, Alpaca, LX200, Basic Encoder).
 #include <arpa/inet.h>
 #include <signal.h>
@@ -39,7 +39,7 @@ struct Options {
 
 void usage() {
   std::printf(
-      "usage: dobctl-sim [options]\n"
+      "usage: rockerstep-sim [options]\n"
       "  --http PORT        web interface and WebSocket (default 8080)\n"
       "  --alpaca PORT      ASCOM Alpaca (default 11111)\n"
       "  --lx200 PORT       LX200 / Basic Encoder (default 4030)\n"
@@ -191,7 +191,7 @@ int main(int argc, char** argv) {
   net::Server server(app, cfg);
   std::string err;
   if (!server.start(err)) {
-    std::fprintf(stderr, "dobctl-sim: %s\n", err.c_str());
+    std::fprintf(stderr, "rockerstep-sim: %s\n", err.c_str());
     return 1;
   }
 
@@ -203,7 +203,7 @@ int main(int argc, char** argv) {
   std::thread planner = periodic(20.0, [&](double) { app.plannerTick(); });
   std::thread aux = periodic(10.0, [&](double) { app.auxTick(); });
 
-  std::printf("dobctl-sim %s ready: http=%d alpaca=%d lx200=%d lx200b=%d discovery=%d dns=%d%s%s\n",
+  std::printf("rockerstep-sim %s ready: http=%d alpaca=%d lx200=%d lx200b=%d discovery=%d dns=%d%s%s\n",
               app::kFirmwareVersion, opt.http, opt.alpaca, opt.lx200, opt.lx200b, opt.discovery, opt.dns,
               opt.web.empty() ? "" : " web=", opt.web.c_str());
   std::printf("open http://%s:%d/\n", opt.bindLocal ? "127.0.0.1" : "localhost", opt.http);
@@ -214,7 +214,7 @@ int main(int argc, char** argv) {
     server.poll(10);
     if (hal.rebootRequested() && !rebootSeen) {
       rebootSeen = true;
-      std::printf("dobctl-sim: the firmware asked for a restart (ignored by the simulator)\n");
+      std::printf("rockerstep-sim: the firmware asked for a restart (ignored by the simulator)\n");
       std::fflush(stdout);
     }
   }
@@ -222,6 +222,6 @@ int main(int argc, char** argv) {
   motion.join();
   planner.join();
   aux.join();
-  std::printf("dobctl-sim: stopped\n");
+  std::printf("rockerstep-sim: stopped\n");
   return 0;
 }

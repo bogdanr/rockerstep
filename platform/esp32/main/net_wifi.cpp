@@ -122,8 +122,8 @@ void WifiNet::begin() {
 
 #ifdef DOB_HAVE_MDNS
   if (mdns_init() == ESP_OK) {
-    mdns_instance_name_set("Telescope");
-    mdns_service_add("Telescope", "_http", "_tcp", 80, nullptr, 0);
+    mdns_instance_name_set("Rockerstep");
+    mdns_service_add("Rockerstep", "_http", "_tcp", 80, nullptr, 0);
   } else {
     ESP_LOGW(TAG, "mDNS not started");
   }
@@ -142,7 +142,7 @@ void WifiNet::apply(const app::WifiConfig& cfg) {
 // Applies cfg to the driver. Called by the manager task without the lock held.
 void WifiNet::configure(const app::WifiConfig& cfg, bool disconnectSta) {
   wifi_config_t ap = {};
-  std::string ssid = cfg.apSsid.empty() ? std::string("Telescope") : cfg.apSsid.substr(0, 32);
+  std::string ssid = cfg.apSsid.empty() ? std::string("Rockerstep") : cfg.apSsid.substr(0, 32);
   std::memcpy(ap.ap.ssid, ssid.data(), ssid.size());
   ap.ap.ssid_len = static_cast<uint8_t>(ssid.size());
   ap.ap.channel = static_cast<uint8_t>(safeChannel(cfg.apChannel));
@@ -157,7 +157,7 @@ void WifiNet::configure(const app::WifiConfig& cfg, bool disconnectSta) {
   }
   ap.ap.pmf_cfg.required = false;
 
-  const char* host = cfg.hostname.empty() ? "telescope" : cfg.hostname.c_str();
+  const char* host = cfg.hostname.empty() ? "rockerstep" : cfg.hostname.c_str();
   esp_netif_set_hostname(staIf_, host);
 #ifdef DOB_HAVE_MDNS
   mdns_hostname_set(host);

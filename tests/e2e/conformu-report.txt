@@ -1,3 +1,4 @@
+# Recorded when the project was still called dobctl; the device now reports itself as "Rockerstep Telescope".
 # ASCOM ConformU 4.5.3 against dobctl-sim (2026-12-08), Alpaca telescope 0.
 # Setup: tests/e2e/prepare-sim.mjs (phone time, encoder zero, 3-star alignment by sim.pushTo), then
 #   conformu conformance http://<sim>:11111/api/v1/telescope/0   and   conformu alpacaprotocol <same URL>

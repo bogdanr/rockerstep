@@ -2,7 +2,7 @@
 // push-to: the app asks for the raw encoder counts and does the sky maths itself.
 //   Q -> "+AAAAA\t+BBBBB\r"  azimuth then altitude counts, 0..N-1
 //   H -> "NNNNN-NNNNN\r\n"   counts per turn (N = settings.encoderCounts)
-//   V -> "dobctl\r"
+//   V -> "Rockerstep\r"
 // Every other character is ignored.
 #pragma once
 #include <cstdint>

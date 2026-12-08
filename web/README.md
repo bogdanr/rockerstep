@@ -1,6 +1,6 @@
 # Telescope web interface
 
-The phone interface of dobctl: served by the telescope over its WiFi, talks to it over one
+The phone interface of Rockerstep: served by the telescope over its WiFi, talks to it over one
 WebSocket (`docs/api.md` is the contract). Android Chrome first; works on any recent browser.
 Two dark themes: Night (red), pure black with red light only, the default; and Dark, neutral greys
 with one amber accent, one tap away in the status bar. The setup wizard always uses Dark.
@@ -60,7 +60,7 @@ node tests/web/mock-server.mjs --at 2026-12-08T20:00:00Z   # pretend it is night
 ```
 
 Open http://localhost:8080/ (phone: the dev machine's address). With the simulator
-(`dobctl-sim --web web`) the same page runs against the real firmware. In the simulator,
+(`rockerstep-sim --web web`) the same page runs against the real firmware. In the simulator,
 `?sim=1` shows a small panel and `dobSim` in the console moves the simulated telescope
 (`await dobSim.pushToName('Vega')`).
 
@@ -97,8 +97,8 @@ Against the simulator (the page sends the phone's time with `time.set`, so `--at
 simulated sky too):
 
 ```sh
-tools/build-web.sh && cmake -S . -B build && ninja -C build dobctl-sim    # embeds web/dist
-build/platform/sim/dobctl-sim --http 8097 --alpaca 11197 --lx200 4097 --lx200b 9997 --discovery 0 &
+tools/build-web.sh && cmake -S . -B build && ninja -C build rockerstep-sim    # embeds web/dist
+build/platform/sim/rockerstep-sim --http 8097 --alpaca 11197 --lx200 4097 --lx200b 9997 --discovery 0 &
 node tests/web/e2e.mjs --url http://127.0.0.1:8097/ --at 2026-12-08T19:30:00Z
 node tests/web/screens.mjs --url http://127.0.0.1:8097/ --at 2026-12-08T19:30:00Z --out /tmp/shots
 ```

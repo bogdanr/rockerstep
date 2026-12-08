@@ -9,7 +9,7 @@ ESP-IDF **6.1** project. The portable code is in `../../core`; this directory ad
 . $IDF_PATH/export.sh            # ESP-IDF v6.1.x
 cd platform/esp32
 idf.py set-target esp32          # once
-idf.py build                     # -> build/dobctl.bin (+ bootloader, partition table)
+idf.py build                     # -> build/rockerstep.bin (+ bootloader, partition table)
 ```
 
 The build embeds the web interface from `web/dist/` (build it first with `tools/build-web.sh`; without
@@ -30,14 +30,14 @@ or with esptool alone (what `idf.py flash` runs; offsets from `partitions.csv`):
 ```sh
 esptool --chip esp32 -p /dev/ttyUSB0 -b 460800 write-flash --flash-mode dio --flash-size 16MB \
   0x1000 bootloader/bootloader.bin 0x8000 partition_table/partition-table.bin \
-  0xf000 ota_data_initial.bin 0x20000 dobctl.bin
+  0xf000 ota_data_initial.bin 0x20000 rockerstep.bin
 ```
 
 The first flash replaces OnStepX completely (new partition table). Later updates go through the web
 interface (Settings > Firmware update). A new firmware confirms itself once it has run for 30 s and
 the web page has connected to it; if it crashes, hangs or cannot be reached before that, the board
 goes back to the previous version at the next restart. (Updates are refused until the running
-firmware has confirmed itself.) The QEMU build is named `dobctl-qemu` and is refused by the board.
+firmware has confirmed itself.) The QEMU build is named `rockerstep-qemu` and is refused by the board.
 
 `idf.py -p /dev/ttyUSB0 monitor` shows the log (115200 baud).
 
@@ -72,7 +72,7 @@ emulated Ethernet. Everything else is the real firmware: FreeRTOS tasks, lwIP so
 firmware updates with rollback.
 
 ```sh
-tools/qemu.sh build     # idf.py -B build-qemu with sdkconfig.defaults + sdkconfig.qemu -> dobctl-qemu.bin
+tools/qemu.sh build     # idf.py -B build-qemu with sdkconfig.defaults + sdkconfig.qemu -> rockerstep-qemu.bin
 tools/qemu.sh run       # QEMU with HTTP on localhost:18080, Alpaca 11111, LX200 4030 / 9999
 DOB_TARGET=127.0.0.1:http=18080,alpaca=11111,lx200=4030,lx200b=9999 DOB_TIME_SCALE=10 node --test tests/e2e/
 ```

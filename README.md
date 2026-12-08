@@ -1,4 +1,4 @@
-# dobctl — GoTo / push-to firmware for an alt-az Dobsonian on one FYSETC E4 board
+# rockerstep — GoTo / push-to firmware for an alt-az Dobsonian on one FYSETC E4 board
 
 Open firmware (GPL-3.0) for a home-built GoTo Dobsonian: absolute magnetic encoders on both axes,
 stepper drives, mirror fan, dew heater, battery gauge and an 8×8 LED "radar", all on a single
@@ -22,7 +22,7 @@ firmware image runs in the QEMU ESP32 emulator. The first flash should follow th
 |---|---|
 | `core/` | portable C++20: astronomy, pointing model, motion control, devices, app, network, protocols |
 | `platform/esp32/` | ESP-IDF 6.1 project for the E4 (and the QEMU test build) — see its README |
-| `platform/sim/` | Linux simulator of the whole telescope (`dobctl-sim`) |
+| `platform/sim/` | Linux simulator of the whole telescope (`rockerstep-sim`) |
 | `web/` | the phone interface (Preact + htm, bundled with esbuild) |
 | `data/` | star and deep-sky catalogues (with their licences) |
 | `tests/` | unit tests (C++), web logic tests and end-to-end tests (node) |
@@ -97,13 +97,13 @@ idf.py -p /dev/ttyUSB0 flash
 
 ## First start
 
-1. Power the board. Join the WiFi hotspot **Telescope-XXXX** (password `telescope`) with the phone.
+1. Power the board. Join the WiFi hotspot **Rockerstep-XXXX** (password `telescope`) with the phone.
 2. Android may say "no internet": choose **Stay connected**. Open **http://192.168.4.1** (the setup page
    usually opens by itself the first time).
 3. The setup wizard asks for your location and (optionally) your home WiFi, then checks the encoders,
    motors, LED radar and sensors one by one.
 
-At home, once the telescope knows your home WiFi, it is also reachable as **http://telescope.local**
+At home, once the telescope knows your home WiFi, it is also reachable as **http://rockerstep.local**
 (or at the address your router gives it) and takes the time from the internet.
 
 ## Bench checklist (before the board goes into the telescope)
@@ -127,7 +127,7 @@ Do these in order; stop at the first one that fails and look at Settings → Dia
 6. **Motors** (battery connected, belts off or motors free to turn). Standby power about 2 W. Setup
    wizard → motor test, one axis at a time: the motor turns briefly and smoothly. (The measured gear
    ratio is only meaningful on the telescope; don't apply it on the bench.)
-7. **Firmware update path.** Settings → Firmware: upload the same `dobctl.bin` again; the board
+7. **Firmware update path.** Settings → Firmware: upload the same `rockerstep.bin` again; the board
    restarts and the version shows "confirmed" after 30 s.
 
 On the telescope, run the full setup wizard (encoder directions, motor test with "apply", altitude

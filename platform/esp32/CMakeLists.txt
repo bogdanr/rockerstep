@@ -6,7 +6,7 @@ include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 # The QEMU build (sdkconfig.qemu) is a different program: its own name keeps a QEMU image from passing
 # the board's firmware-update check (the update checks the project name).
 if(SDKCONFIG_DEFAULTS MATCHES "sdkconfig.qemu")
-  project(dobctl-qemu)
+  project(rockerstep-qemu)
 else()
-  project(dobctl)
+  project(rockerstep)
 endif()

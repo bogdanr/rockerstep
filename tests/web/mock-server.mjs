@@ -48,7 +48,7 @@ function defaults() {
     drivers: { rsense: 0.11, stealthChop: false },
     mount: { parkAlt: 89, parkKeepAz: true, parkAz: 0, horizonAlt: 0, guideRate: 0.5, jog: [4, 16, 240, 0] },
     optics: { aperture: 406, focal: 1829, eyepieces: [{ name: '26 mm (supplied)', focal: 26, afov: 60 }, { name: '9 mm', focal: 9, afov: 82 }], eyepiece: 0, fieldRadius: 0.43 },
-    wifi: { apSsid: 'Telescope-1A2B', apPass: 'stargazer', apChannel: 6, apAlways: true, sta: [{ ssid: 'Home', pass: 'secret123' }], hostname: 'telescope' },
+    wifi: { apSsid: 'Rockerstep-1A2B', apPass: 'stargazer', apChannel: 6, apAlways: true, sta: [{ ssid: 'Home', pass: 'secret123' }], hostname: 'rockerstep' },
     thermal: { fanMode: 'auto', fanHigh: 1, fanQuiet: 0.5, fanOnOff: false, deltaHigh: 1, deltaOff: 0.3, noSensorMinutes: 60, heaterMode: 'auto', heaterManual: 0.3, heaterMax: 0.5, spreadStart: 5, spreadFull: 1, mirrorOffset: 0, ntc: { r25: 10000, beta: 3950, rParallel: 10000 } },
     power: { type: 'makita18', customEmpty: 15, customFull: 21, rTop: 22000, rBottom: 2200, calib: 1 },
     leds: { rotation: 0, flipX: false, flipY: false, serpentine: false, brightness: 6, trayCount: 0, trayLevel: 0, radar: 'auto' },
@@ -791,14 +791,14 @@ const server = http.createServer(async (req, res) => {
   const p = decodeURIComponent(url.pathname);
   if (p.startsWith('/cat/')) return serveFile(req, res, path.join(ROOT, 'data', 'catalog', path.basename(p)));
   if (p === '/api/settings.json') {
-    const body = JSON.stringify({ dobctl: 1, version: FW.version, settings, align: { mech: [], calib: A.calib }, user: Object.fromEntries(users) });
+    const body = JSON.stringify({ rockerstep: 1, version: FW.version, settings, align: { mech: [], calib: A.calib }, user: Object.fromEntries(users) });
     return send(res, 200, body, { 'Content-Type': 'application/json', 'Content-Disposition': 'attachment; filename="telescope-backup.json"' }, req);
   }
   if (p === '/api/settings' && req.method === 'POST') {
     const body = await readBody(req);
     try {
       const j = JSON.parse(body.toString('utf8'));
-      if (j.dobctl !== 1 || typeof j.settings !== 'object') throw new Error('not a telescope settings file');
+      if (j.rockerstep !== 1 || typeof j.settings !== 'object') throw new Error('not a telescope settings file');
       settings = defaults();
       applyPatch(settings, j.settings);
       users.clear();

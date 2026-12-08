@@ -390,11 +390,11 @@ void Lx200::command(std::string_view c, std::string& out) {
   char b[64];
 
   // ---- information
-  if (c == "GVP") { out += "dobctl#"; return; }
+  if (c == "GVP") { out += "Rockerstep#"; return; }
   if (c == "GVN") { out += app::kFirmwareVersion; out += '#'; return; }
   if (c == "GVD") { out += buildDate() + "#"; return; }
   if (c == "GVT") { out += __TIME__; out += '#'; return; }
-  if (c == "GVF") { out += "dobctl "; out += app::kFirmwareVersion; out += '#'; return; }
+  if (c == "GVF") { out += "Rockerstep "; out += app::kFirmwareVersion; out += '#'; return; }
 
   // ---- position
   if (c == "GR" || c == "GD" || c == "GA" || c == "GZ") {

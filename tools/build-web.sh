@@ -16,12 +16,12 @@ if [[ -z "$DEV" && -z "${ESBUILD_LOCAL:-}" ]]; then
     exit 1
   fi
 fi
-REMOTE=${REMOTE_DIR:-/tmp/dobctl-web-build}
+REMOTE=${REMOTE_DIR:-/tmp/rockerstep-web-build}
 ESBUILD=${ESBUILD:-esbuild}
 SSH=(/usr/bin/ssh -o BatchMode=yes -o ConnectTimeout=10)
 BUDGET_GZ=${BUDGET_GZ:-204800}   # JS + CSS, gzipped
 
-BANNER='/*! Telescope (dobctl) web interface, GPL-3.0-or-later. Bundles Preact (MIT), htm (Apache-2.0) and Astronomy Engine (MIT); licence texts in web/vendor. */'
+BANNER='/*! Rockerstep web interface, GPL-3.0-or-later. Bundles Preact (MIT), htm (Apache-2.0) and Astronomy Engine (MIT); licence texts in web/vendor. */'
 JS_ARGS="web/src/main.js --bundle --minify --format=iife --target=es2020,chrome100 --charset=utf8 \
  --alias:preact=./web/vendor/preact.mjs --alias:preact/hooks=./web/vendor/hooks.mjs --alias:htm=./web/vendor/htm.mjs \
  --legal-comments=eof --entry-names=app.[hash] --outdir=dist --log-level=warning"

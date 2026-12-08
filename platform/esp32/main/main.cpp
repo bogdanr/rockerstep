@@ -1,4 +1,4 @@
-// dobctl firmware entry point for the ESP32 (FYSETC E4), and for the QEMU build.
+// Rockerstep firmware entry point for the ESP32 (FYSETC E4), and for the QEMU build.
 //
 // Tasks:
 //   core 1: step ISRs (GPTimer), motion 500 Hz (encoders + control), planner 20 Hz (sky maths),
@@ -173,5 +173,5 @@ extern "C" void app_main(void) {
   xTaskCreatePinnedToCore(plannerTask, "planner", 8192, nullptr, 12, nullptr, 1);
   xTaskCreatePinnedToCore(auxTask, "aux", 8192, nullptr, 6, nullptr, 1);
   xTaskCreatePinnedToCore(netTask, "net", 12288, nullptr, 5, nullptr, 0);
-  ESP_LOGI(TAG, "dobctl %s running", app::kFirmwareVersion);
+  ESP_LOGI(TAG, "Rockerstep %s running", app::kFirmwareVersion);
 }

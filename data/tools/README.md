@@ -22,15 +22,15 @@ python3 -I data/tools/build_catalog.py            # writes data/catalog/*.json
 python3 -I data/tools/build_catalog.py --help     # --out DIR, --cache DIR, --offline, --no-verify
 ```
 
-The default cache is `~/.cache/dobctl-catalog` (outside the repo). The run takes about 10 s plus
+The default cache is `~/.cache/rockerstep-catalog` (outside the repo). The run takes about 10 s plus
 the downloads, prints the validation report on stdout and exits with status 1 if a hard check
 fails. The output is deterministic: the same sources give byte-identical files.
 
-To build on another machine (for example the dev box) and copy back only the results:
+To build on another machine (for example a build server) and copy back only the results:
 
 ```sh
-HOST=root@build-host                          # any machine with Python 3 and internet
-DIR=/root/telescope/dobctl-build/catalog      # work folder there; the downloads stay there
+HOST=user@build-host                        # any machine with Python 3 and internet
+DIR=rockerstep-catalog                       # work folder there; the downloads stay there
 ssh $HOST "mkdir -p $DIR/tools"
 scp data/tools/build_catalog.py $HOST:$DIR/tools/
 ssh $HOST "cd $DIR && python3 -I tools/build_catalog.py --cache downloads --out out | tee report.txt"

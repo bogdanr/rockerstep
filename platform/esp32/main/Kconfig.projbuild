@@ -1,4 +1,4 @@
-menu "Telescope firmware (dobctl)"
+menu "Rockerstep firmware"
 
     config DOB_QEMU
         bool "QEMU build (simulated telescope, emulated Ethernet)"

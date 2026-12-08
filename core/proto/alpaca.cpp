@@ -12,7 +12,7 @@ namespace dob::proto {
 
 namespace {
 constexpr int kInterfaceVersion = 3;
-constexpr const char* kDeviceName = "dobctl Telescope";
+constexpr const char* kDeviceName = "Rockerstep Telescope";
 constexpr const char* kUniqueId = "6f0c1d2e-dobc-4a1b-9c3d-000000000001";
 constexpr double kSettleTol = 10.0 * kArcsec;     // a slew is finished once both axes are this close
 constexpr int64_t kSettleTimeoutUs = 20000000;    // ...or after this long
@@ -317,7 +317,7 @@ AlpacaResponse Alpaca::management(const AlpacaRequest& req) {
   if (req.path == "/management/apiversions") {
     r.body = envelope(clientTxn, "[1]", 0, "");
   } else if (req.path == "/management/v1/description") {
-    std::string v = "{\"ServerName\":\"dobctl\",\"Manufacturer\":\"dobctl (open source)\",\"ManufacturerVersion\":" +
+    std::string v = "{\"ServerName\":\"Rockerstep\",\"Manufacturer\":\"Rockerstep (open source)\",\"ManufacturerVersion\":" +
                     quoted(app::kFirmwareVersion) + ",\"Location\":" + quoted(app_.settings().siteName) + "}";
     r.body = envelope(clientTxn, v, 0, "");
   } else if (req.path == "/management/v1/configureddevices") {
@@ -335,7 +335,7 @@ AlpacaResponse Alpaca::management(const AlpacaRequest& req) {
 AlpacaResponse Alpaca::setupPage(const AlpacaRequest& req) {
   AlpacaResponse r;
   r.contentType = "text/html; charset=utf-8";
-  std::string host = req.host.empty() ? "telescope.local" : req.host;
+  std::string host = req.host.empty() ? "rockerstep.local" : req.host;
   std::string url = "http://" + host + (webPort_ == 80 ? std::string() : ":" + std::to_string(webPort_)) + "/";
   std::string safe;
   for (char c : url) {
@@ -343,7 +343,7 @@ AlpacaResponse Alpaca::setupPage(const AlpacaRequest& req) {
     safe += c;
   }
   r.body = "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" "
-           "content=\"width=device-width\"><title>Telescope setup</title></head><body style=\"font-family:sans-serif\">"
+           "content=\"width=device-width\"><title>Rockerstep setup</title></head><body style=\"font-family:sans-serif\">"
            "<h1>Telescope</h1><p>This telescope is set up in its own web interface:</p><p><a href=\"" +
            safe + "\">" + safe + "</a></p><p>ASCOM Alpaca device: Telescope 0 on port " + std::to_string(alpacaPort_) +
            ".</p></body></html>";
@@ -622,9 +622,9 @@ Alpaca::Result Alpaca::common(const std::string& n, bool isGet, Ctx& c, bool& ha
     connected_ = v;
     return R::ok();
   }
-  if (n == "description") return R::ok(quoted("Alt-az GoTo Dobsonian telescope (dobctl firmware)"));
+  if (n == "description") return R::ok(quoted("Alt-az GoTo Dobsonian telescope (Rockerstep firmware)"));
   if (n == "driverinfo")
-    return R::ok(quoted(std::string("dobctl telescope firmware ") + app::kFirmwareVersion +
+    return R::ok(quoted(std::string("Rockerstep telescope firmware ") + app::kFirmwareVersion +
                         ", built-in ASCOM Alpaca driver. Open source (GPL-3.0)."));
   if (n == "driverversion") return R::ok(quoted(app::kFirmwareVersion));
   if (n == "interfaceversion") return R::ok(std::to_string(kInterfaceVersion));

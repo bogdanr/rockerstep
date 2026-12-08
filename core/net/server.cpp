@@ -654,7 +654,7 @@ void ServerImpl::processHttp(Conn& c) {
 bool ServerImpl::foreignHost(const Conn& c, const HttpRequest& req, const app::Settings& s) const {
   std::string h = hostOnly(req);
   if (h.empty()) return false;
-  if (h == ipString(c.localIp) || h == "localhost" || h == "telescope" || h == "telescope.local") return false;
+  if (h == ipString(c.localIp) || h == "localhost" || h == "rockerstep" || h == "rockerstep.local") return false;
   if (cfg_.captiveIpv4 && h == ipString(cfg_.captiveIpv4)) return false;
   if (h == s.hostname || h == s.hostname + ".local") return false;
   return true;

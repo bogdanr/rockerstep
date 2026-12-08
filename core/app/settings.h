@@ -60,12 +60,12 @@ struct Settings {
   std::vector<Eyepiece> eyepieces;
   int eyepiece = 0;                  // index of the one in the focuser
   // Network
-  std::string apSsid;                // empty = "Telescope-XXXX" from the MAC
+  std::string apSsid;                // empty = "Rockerstep-XXXX" from the MAC
   std::string apPass = "telescope";
   int apChannel = 6;
   bool apAlways = true;              // keep the hotspot on even when joined to home WiFi
   std::vector<StaNetwork> sta;       // up to 3 home networks
-  std::string hostname = "telescope";
+  std::string hostname = "rockerstep";
   // Thermal
   hw::ThermalConfig thermal;
   hw::NtcConfig ntc;
