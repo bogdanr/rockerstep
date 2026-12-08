@@ -1,5 +1,6 @@
 #include "astro.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace dob::astro {
@@ -205,10 +206,31 @@ double refraction(double altTrue, const Site& site) {
   double h = altTrue / kDeg;
   if (h < -1.0) h = -1.0;
   if (h > 90.0) h = 90.0;
-  double r = 1.02 / std::tan((h + 10.3 / (h + 5.11)) * kDeg) + 0.0019279;  // arcmin
-  r *= (site.pressHpa / 1010.0) * (283.0 / (273.0 + site.tempC));
-  if (r < 0) r = 0;
-  return r * kArcmin;
+  // Near the horizon: Saemundsson's formula (Meeus 16.4).
+  double rs = 0;
+  if (h < 10.0) {
+    rs = 1.02 / std::tan((h + 10.3 / (h + 5.11)) * kDeg) + 0.0019279;  // arcmin
+    rs *= (site.pressHpa / 1010.0) * (283.0 / (273.0 + site.tempC));
+    rs = std::max(rs, 0.0) * kArcmin;
+    if (h <= 5.0) return rs;
+  }
+  // Higher up: A tan z + B tan^3 z with the constants of ERFA's refco (Green; Stone), dry air at 0.55 um,
+  // applied like ERFA's atioq. Saemundsson's formula is ~5% too strong there.
+  double tk = std::clamp(site.tempC, -150.0, 200.0) + 273.15;
+  double p = std::clamp(site.pressHpa, 0.0, 10000.0);
+  const double wlsq = 0.55 * 0.55;
+  double gamma = ((77.53484e-6 + (4.39108e-7 + 3.666e-9 / wlsq) / wlsq) * p) / tk;
+  double beta = 4.4474e-6 * tk;
+  double refa = gamma * (1.0 - beta);
+  double refb = -gamma * (beta - gamma / 2.0);
+  double se = std::max(std::sin(h * kDeg), 0.05);
+  double ce = std::max(std::cos(h * kDeg), 1e-6);
+  double tz = ce / se;
+  double w = refb * tz * tz;
+  double re = (refa + w) * tz / (1.0 + (refa + 3.0 * w) / (se * se));
+  if (h >= 10.0) return re;
+  double k = (h - 5.0) / 5.0;  // blend 5..10 degrees
+  return (1.0 - k) * rs + k * re;
 }
 
 double trueToObserved(double altTrue, const Site& site) { return altTrue + refraction(altTrue, site); }

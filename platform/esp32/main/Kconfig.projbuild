@@ -1,0 +1,11 @@
+menu "Telescope firmware (dobctl)"
+
+    config DOB_QEMU
+        bool "QEMU build (simulated telescope, emulated Ethernet)"
+        default n
+        help
+            Builds the firmware for the QEMU ESP32 emulator instead of the FYSETC E4 board:
+            the motor drivers, encoders and sensors are replaced by the simulated telescope from
+            platform/sim, and WiFi by the emulated OpenCores Ethernet. Never flash this build.
+
+endmenu

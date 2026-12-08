@@ -49,7 +49,7 @@ std::string App::stateJson() {
   w.kvBool("slewing", s.state == motion::MountState::Slewing || s.state == motion::MountState::Parking);
   w.kvInt("speed", s.jogSpeed);
   w.kv("rate", trackRateName(s.trackRate));
-  w.kvBool("guiding", false);
+  w.kvBool("guiding", mount_.guiding());
   if (s.pointing.valid) {
     w.kv("ra", s.pointing.raApp / kDeg, 5).kv("dec", s.pointing.decApp / kDeg, 5);
     w.kv("raJ", s.pointing.raJ / kDeg, 5).kv("decJ", s.pointing.decJ / kDeg, 5);

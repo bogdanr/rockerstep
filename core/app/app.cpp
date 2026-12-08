@@ -513,6 +513,8 @@ motion::Err App::syncApparent(double raApp, double decApp, const std::string& na
 
 bool App::otaBegin(size_t size, std::string& err) {
   if (otaActive_) hal_.otaAbort();
+  // Flash writes pause the motion loop for up to ~50 ms at a time: stop moving first.
+  mount_.stop();
   otaActive_ = hal_.otaBegin(size, err);
   otaReceived_ = 0;
   if (otaActive_) log("firmware update started (%u bytes)", static_cast<unsigned>(size));
