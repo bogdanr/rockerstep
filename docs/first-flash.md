@@ -14,9 +14,9 @@ esptool --chip esp32 -p /dev/ttyUSB0 -b 460800 read-flash 0 0x1000000 e4-backup.
 ## Install from the browser
 
 Open **<https://bogdanr.github.io/rockerstep/>** in Chrome, Edge or Firefox on a computer, or in Chrome
-on an Android phone with a USB adapter. Press **Connect the board** and pick the USB serial port. For
-the first install tick **Erase device**: OnStepX and Marlin leave their own data where this firmware
-keeps its WiFi calibration and settings. Updates leave that box alone and keep your settings.
+on an Android phone with a USB adapter. Press **Choose the board** and pick the USB serial port. For
+the first install leave **Erase the board first** ticked: OnStepX and Marlin leave their own data where
+this firmware keeps its WiFi calibration and settings. An update does not erase and keeps your settings.
 
 The same page can then join your home WiFi and set your location, telescope and hotspot password.
 

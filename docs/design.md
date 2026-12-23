@@ -163,6 +163,7 @@ Ports: HTTP 80 (sim 8080), Alpaca 11111 + UDP discovery 32227, LX200 / Basic Enc
 | Web click-through (headless Chromium) against the simulator | 17/17; 160 screenshots, no console errors, red-only night mode, readable contrast in the Dark theme |
 | ASCOM ConformU 4.5.3 (conformance + Alpaca protocol) against the simulator | "no errors, warnings or issues" (`tests/e2e/conformu-report.txt`) |
 | Installer page with the real E4 (2026-12-23, over USB) | 0.1.1 to 0.2.0 in 140 s, settings, alignment and user data unchanged; Improv: device information, network list, wrong password reported and the old network rejoined; settings form read and saved |
+| Installer page, own install flow | 16 click-through runs with a simulated board; real E4: 0.2.1 installed again in 39 s, settings unchanged, 8 networks listed |
 | Browser demo (WebAssembly) | GoTo and push-to reach the target in headless Chromium |
 | Firmware update in QEMU | wrong image refused; valid image installed; unconfirmed image rolled back; confirmed image kept |
 | ESP32 target build (-Werror) | board image 1.95 MB (4 MB slot), QEMU image 1.57 MB |

@@ -58,7 +58,7 @@ const VERSION = JSON.parse(readFileSync(join(SITE, 'firmware/manifest.json'), 'u
 const FAKE_BOARD = `
 window.fake = { fw: null, next: '${VERSION}', chip: 'ESP32', flash: 0x18, pace: 15, fail: '', sta: null, sets: [], pass: 'starlight',
   settings: { site: { lat: 44.43, lon: 26.1, elev: 80 }, optics: { aperture: 406, focal: 1829 }, axes: [{ encoder: true }, { encoder: true }],
-    wifi: { apSsid: 'Rockerstep-F43D', apPass: '********', hostname: 'rockerstep' }, setupDone: false } };
+    wifi: { apSsid: 'Rockerstep-1A2B', apPass: '********', hostname: 'rockerstep' }, setupDone: false } };
 class FakePort {
   async open() {
     if (fake.fail === 'busy') { fake.fail = ''; throw new DOMException('Failed to open serial port.', 'NetworkError'); }

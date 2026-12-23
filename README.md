@@ -4,11 +4,10 @@
 
 # Rockerstep
 
-### GoTo and push-to for your Dobsonian, from your phone.
+### Tap a star and your telescope turns to it.
 
-Two stepper motors, two angle sensors and one small controller board turn a<br>
-Dobsonian into a telescope that finds objects and follows them across the sky.<br>
-It makes its own WiFi and you drive it from a web page. Free and open source.
+Rockerstep is free software for a Dobsonian with two motors.<br>
+It finds the object you choose on your phone and keeps it in the eyepiece as the sky turns.
 
 <a href="https://bogdanr.github.io/rockerstep/demo/">Demo</a> ·
 <a href="https://bogdanr.github.io/rockerstep/">Install</a> ·
@@ -28,14 +27,11 @@ It makes its own WiFi and you drive it from a web page. Free and open source.
 
 </div>
 
-> [!WARNING]
-> **Rockerstep has not moved a real telescope yet.** It runs on the author's E4 board: installing, updating, WiFi and the web interface are tested there. Motors and angle sensors have only been tested against a full simulator of the mount and the sky. If you install it now you are an early tester: follow the [bench checklist](docs/first-flash.md#bench-checklist), and expect to find things only real hardware can show.
-
-Rockerstep is firmware for an alt-azimuth Dobsonian with a stepper drive and an absolute angle sensor on each axis, all wired to one FYSETC E4 board. There is no app to install and no hand controller: the telescope serves its own interface to any phone on its WiFi. SkySafari, Stellarium, KStars, NINA and other ASCOM apps can drive the same telescope.
+Rockerstep runs on one FYSETC E4 board, which drives the two motors and reads an angle sensor on each axis. You do not install an app. The telescope makes its own WiFi and your phone opens its page. You can also drive it from SkySafari, Stellarium, KStars, NINA and other ASCOM apps.
 
 ## Try it without a telescope
 
-**[Open the demo](https://bogdanr.github.io/rockerstep/demo/).** It is the real firmware, compiled for the browser and attached to a simulated telescope. Nothing to install, and it works on a phone.
+**[Open the demo](https://bogdanr.github.io/rockerstep/demo/).** This is the software that runs on the telescope. Here it drives a simulated one, in your browser. It works on a phone too.
 
 The simulator also builds for Linux, with the network side included, so other apps can connect to it. Its mount has belt stretch, drives that slip and sensors with noise, so the firmware has to cope with the same faults as outdoors.
 
@@ -49,21 +45,27 @@ Open <http://localhost:8080>. The setup wizard starts, as it would on a new boar
 
 ## What you need
 
+Besides the telescope, you need the board and two motors. You make the drive that turns the telescope, because it has to fit your mount.
+
 | Part | |
 |---|---|
-| Controller | FYSETC E4: an ESP32 with four TMC2209 stepper drivers, sold as a 3D-printer board. |
-| Motors | Two NEMA 17 steppers, one per axis, each through a belt or friction reduction of your own design. |
-| Angle sensors | Two MT6835 magnetic encoder boards, one on each axis. Recommended, not required: see below. |
-| Power | 12–24 V, from a battery or a supply. |
-| Optional | Air and mirror temperature sensors, a mirror fan, a dew heater, an 8×8 LED panel that shows which way to push. |
+| Board | FYSETC E4. It is made for 3D printers and has an ESP32 with WiFi and four TMC2209 motor drivers. |
+| Motors | Two NEMA 17 steppers, one for each axis. |
+| Drive | A belt or a friction wheel on each axis. The author's is a single belt, about 44:1. |
+| Power | 12 to 24 V. The author uses a USB-C power bank with a 20 V trigger. |
+| Angle sensors | Two MT6835 boards, one on each axis. With them you can push the tube by hand and the telescope still knows where it points. You can add them later. |
+| Optional | A mirror fan, a dew heater, air and mirror temperature sensors, and an 8×8 LED panel that shows which way to push. |
 
-Everything added to the board is passive: plugs, a micro-SD breakout card and a few resistors. Parts, pin map and wiring are in [docs/hardware.md](docs/hardware.md). The mechanical drive is yours to build; the setup wizard measures its real gear ratio, so it does not have to match a number in a config file.
+You do not have to work out the gear ratio. With angle sensors fitted, the telescope measures it when you set it up. What you add to the board is plugs, a micro-SD breakout card and a few resistors: see [parts and wiring](docs/hardware.md).
 
 ## Install
 
-Connect the board to a computer with a USB cable and open **[bogdanr.github.io/rockerstep](https://bogdanr.github.io/rockerstep/)** in Chrome, Edge or Firefox. The page installs or updates the firmware, puts the telescope on your home WiFi, and can fill in a few settings such as your location. Updates keep your settings.
+1. If you may want the board's old firmware back, [save a copy](docs/first-flash.md#before-you-flash).
+2. Connect the board to a computer with a USB cable and open **[bogdanr.github.io/rockerstep](https://bogdanr.github.io/rockerstep/)** in Chrome, Edge or Firefox. The page installs the firmware, joins your home WiFi and sets your location and telescope.
+3. On your phone, join the WiFi **Rockerstep-XXXX** (password `telescope`) and open **http://192.168.4.1**. Change the password there.
+4. Go through the [bench checklist](docs/first-flash.md#bench-checklist) before you put the board in the telescope.
 
-Then join the WiFi **Rockerstep-XXXX** with your phone (password `telescope`) and open **http://192.168.4.1**. Back up the board's old firmware first, and do the bench checklist before the board goes into the telescope: both are in [docs/first-flash.md](docs/first-flash.md), which also covers installing with esptool. Later updates also go through the telescope's own web page, without a cable.
+An update keeps your settings. You can do it from the same page, or without the cable from the telescope's own page. The guide also covers [installing with esptool](docs/first-flash.md#or-with-esptool).
 
 ## An evening with it
 
@@ -125,7 +127,7 @@ The web page keeps working alongside them. The telescope shows the exact setting
 
 ## How it is tested
 
-The motors and sensors have not met real hardware yet, so everything that can be checked without it is.
+The installer, updates, WiFi and the web page run on a real E4 board. Motors and angle sensors have been tested only in the simulator so far.
 
 | What | Result |
 |---|---|
@@ -135,7 +137,7 @@ The motors and sensors have not met real hardware yet, so everything that can be
 | Network tests over real sockets | 13 of 13 against the simulator, 12 of 12 against the ESP32 image in QEMU |
 | Web interface | 48 logic tests; a 17-step click-through in headless Chromium, from the first-run wizard to a backup and restore; 160 screenshots checked |
 | ASCOM ConformU | no errors, warnings or issues |
-| Installer page with a real E4 | update from 0.1.1 kept every setting; network list, wrong WiFi password and the settings form checked over USB |
+| Installer page | 16 click-through runs with a simulated board. On a real E4, installing 0.2.1 again took 39 s and kept every setting |
 | Firmware update in QEMU | wrong image refused, unconfirmed image rolled back, confirmed image kept |
 
 The pointing figures and the install-and-rollback run of the firmware update date from before the setup wizard was reworked and the project renamed; the other rows were run again on the current code. Details, and what only a real board can show, are in [docs/design.md](docs/design.md#6-verification-checked-before-flashing).
@@ -180,10 +182,10 @@ The board firmware needs ESP-IDF 6.1: see [platform/esp32/README.md](platform/es
 
 ## Status
 
-Version 0.2.1. Complete in simulation and running on the real board; motors, angle sensors and the telescope itself come next. Pins and drivers are reserved for a focuser and a field derotator.
+Version 0.2.1. The next step is the author's 16-inch Dobsonian. Pins and drivers are reserved for a focuser and a field derotator.
 
-Reports from real hardware are the most useful contribution right now, good or bad. Issues and pull requests are welcome.
+If you build one, [tell us how it went](https://github.com/bogdanr/rockerstep/issues), good or bad. Pull requests are welcome.
 
 ## Licence
 
-GPL-3.0-or-later; see [LICENSE](LICENSE). The catalogue files keep the licences of their sources: HYG (stars) and OpenNGC (deep sky) under CC BY-SA 4.0, d3-celestial (constellation lines) under BSD-3-Clause; details in [data/LICENSES.md](data/LICENSES.md). The web interface bundles Preact (MIT), htm (Apache-2.0) and Astronomy Engine (MIT).
+GPL-3.0-or-later; see [LICENSE](LICENSE). The catalogue files keep the licences of their sources: HYG (stars) and OpenNGC (deep sky) under CC BY-SA 4.0, d3-celestial (constellation lines) under BSD-3-Clause; details in [data/LICENSES.md](data/LICENSES.md). The web interface bundles Preact (MIT), htm (Apache-2.0) and Astronomy Engine (MIT). The installer page bundles esptool-js (Apache-2.0) and others listed in [site/vendor/LICENSES.txt](site/vendor/LICENSES.txt), and the fonts Jost and Hanken Grotesk (OFL).

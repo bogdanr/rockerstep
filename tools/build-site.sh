@@ -26,6 +26,7 @@ rm -rf "$OUT"
 mkdir -p "$OUT/firmware"
 touch "$OUT/.nojekyll"
 cp -r "$ROOT"/site/* "$OUT/"
+rm -f "$OUT"/*~ # editor backups
 rm "$OUT/README.md"
 cp "$ROOT/docs/img/logo.svg" "$ROOT/docs/img/tonight.webp" "$OUT/"
 
