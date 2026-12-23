@@ -68,8 +68,8 @@ function start() {
   tube(0);
   if (!supported) {
     const copied = h('span', { role: 'status', className: 'soft' });
-    show(0, 'This browser cannot reach USB',
-      h('p', {}, 'Open this page in Chrome, Edge or Firefox on a computer, or in Chrome on an Android phone with a USB adapter. iPhones and iPads cannot install firmware.'),
+    show(0, 'This browser cannot use USB',
+      h('p', {}, 'Open this page in Chrome, Edge or Firefox on a computer, or in Chrome on an Android phone with a USB adapter. It cannot be done from an iPhone or iPad.'),
       actions(button('Copy the link', async () => {
         await navigator.clipboard.writeText(location.href.split('#')[0]).then(() => (copied.textContent = 'Copied'), () => (copied.textContent = location.href));
       }, 'primary'), copied));
@@ -77,9 +77,9 @@ function start() {
   }
   show(0, 'Connect the board',
     h('ul', { className: 'checks' },
-      h('li', {}, 'Turn the 12–24 V motor supply off. USB powers the board.'),
-      h('li', {}, 'Use a USB cable that carries data. Many only charge.'),
-      h('li', {}, 'The browser shows a list. Choose ', h('b', {}, 'USB Serial'), ' or ', h('b', {}, 'CH340'), '.')),
+      h('li', {}, 'Turn off the 12–24 V motor supply. The USB cable powers the board.'),
+      h('li', {}, 'Use a USB cable that carries data. Some only charge.'),
+      h('li', {}, 'Your browser will show a list. Choose ', h('b', {}, 'USB Serial'), ' or ', h('b', {}, 'CH340'), '.')),
     actions(button('Choose the board', connect, 'primary')));
 }
 
@@ -94,7 +94,7 @@ async function connect() {
   loadTools().catch(() => {});
   board = new Board(port);
   board.onlost = () => !busy && failed(new BoardError('LOST'), start);
-  working(0, 'Looking at the board', 'Asking what runs on it. This takes a few seconds.');
+  working(0, 'Checking the board', 'This takes a few seconds.');
   try {
     await board.open();
     info = await board.hello(8);
@@ -107,7 +107,7 @@ async function connect() {
 // The list was closed without a choice: most often because the board was not in it.
 function missing() {
   start();
-  view.append(h('details', { open: true }, h('summary', {}, 'Was the board not in the list?'), h('ul', {},
+  view.append(h('details', { open: true }, h('summary', {}, 'If the board was not in the list'), h('ul', {},
     h('li', {}, 'Try another cable, then another USB port.'),
     h('li', {}, 'Windows and older macOS may need the ', h('a', { href: 'https://www.wch-ic.com/downloads/CH341SER_ZIP.html' }, 'CH340 driver'), '.'),
     h('li', {}, 'On Linux, add your user to the ', h('code', {}, 'dialout'), ' group (', h('code', {}, 'uucp'), ' on Arch) and log in again.'))));
@@ -119,9 +119,9 @@ async function identified() {
   if (!info) {
     const erase = h('input', { type: 'checkbox', checked: true });
     show(1, `Install Rockerstep ${version}`,
-      h('p', {}, 'The board answers, but it does not run a Rockerstep that this page knows. Installing replaces what is on it.'),
-      h('p', {}, 'Want to be able to go back? ', h('a', { href: 'https://github.com/bogdanr/rockerstep/blob/main/docs/first-flash.md#before-you-flash' }, 'Save a copy of the old firmware'), ' first.'),
-      h('label', { className: 'check' }, erase, h('span', {}, h('b', {}, 'Erase the board first'), h('small', {}, 'Old firmware leaves data behind that gets in the way. Untick only to keep the settings of an earlier Rockerstep.'))),
+      h('p', {}, 'We did not find Rockerstep on this board. Installing it replaces the firmware that is there now.'),
+      h('p', {}, 'If you may want the old firmware back, ', h('a', { href: 'https://github.com/bogdanr/rockerstep/blob/main/docs/first-flash.md#before-you-flash' }, 'save a copy'), ' first.'),
+      h('label', { className: 'check' }, erase, h('span', {}, h('b', {}, 'Erase the board first'), h('small', {}, 'This removes what the old firmware left behind. Untick it only to keep the settings of an earlier Rockerstep.'))),
       actions(button('Install', () => install(erase.checked), 'primary'), button('Cancel', disconnect)));
     return;
   }
@@ -129,7 +129,7 @@ async function identified() {
   const c = newer(version, info.fw);
   if (c > 0) {
     show(1, `Update to ${version}`,
-      h('p', {}, `The board runs Rockerstep ${info.fw}. Your settings, alignment and calibration stay.`),
+      h('p', {}, `The board runs Rockerstep ${info.fw}. The update keeps your settings, alignment and calibration.`),
       actions(button('Update', () => install(false), 'primary'), button('Skip', wifi)));
     return;
   }
@@ -141,7 +141,7 @@ async function identified() {
 
 async function install(erase) {
   const bar = h('progress', { max: 100, 'aria-label': 'Progress' }), pct = h('b', {}, ''), left = h('span', {}, 'Starting');
-  show(1, 'Installing', h('p', {}, 'Leave the cable in and this page open.'), h('div', { className: 'meter' }, bar, h('p', { className: 'nums' }, pct, left)));
+  show(1, 'Installing', h('p', {}, 'Keep the cable in and this page open.'), h('div', { className: 'meter' }, bar, h('p', { className: 'nums' }, pct, left)));
   busy = true;
   let lock = null, t0 = 0;
   try {
@@ -194,7 +194,7 @@ const bars = (rssi) => {
 };
 
 async function wifi(fresh = false) {
-  const title = fresh === true ? 'Installed. Now your home WiFi' : 'Home WiFi';
+  const title = fresh === true ? 'Installed. Next, your home WiFi' : 'Home WiFi';
   try {
     const st = await board.call('wifi.status');
     if (st.staConnected && fresh !== 'change') {
@@ -260,7 +260,7 @@ function networks(title, list, chosen = null, problem = '') {
   h('div', { className: 'nets', role: 'radiogroup', 'aria-label': 'Networks' }, list.map(row), row({ ssid: '', secure: true })),
   nameRow, passRow,
   actions(join, button('Search again', () => wifi('change')), button('Skip', form)));
-  show(2, title, h('p', {}, 'Handy at home: any device in the house can open the telescope’s page. In the field it makes its own WiFi, so you can skip this.'), f);
+  show(2, title, h('p', {}, 'On your WiFi, any phone or computer in the house can open the telescope’s page. Away from home the telescope makes its own WiFi, so you can skip this.'), f);
 }
 
 // ---------- 4 settings
@@ -290,11 +290,11 @@ async function form() {
     fieldset('Your telescope',
       row(num('Aperture, mm', 'aperture', was.aperture, 20, 2000), num('Focal length, mm', 'focal', was.focal, 100, 20000)),
       h('div', { className: 'choice', role: 'radiogroup', 'aria-label': 'Angle sensors' }, h('span', {}, 'Angle sensors'), radio('1', 'Fitted'), radio('0', 'Not fitted'))),
-    fieldset('Its own WiFi, for the field',
+    fieldset('The telescope’s own WiFi',
       row(h('label', {}, 'Name', h('input', { name: 'apSsid', value: was.apSsid, maxLength: 32, required: true, autocomplete: 'off' })),
         h('label', {}, 'New password', h('input', { name: 'apPass', minLength: 8, maxLength: 63, placeholder: hotspotPass || 'unchanged', autocomplete: 'off' })))),
-    fieldset('Its address at home',
-      h('label', { className: 'host' }, h('span', { className: 'suffix' }, h('input', { name: 'hostname', value: was.hostname, maxLength: 31, pattern: '[a-z0-9\\-]+', title: 'a–z, 0–9 and -', required: true, autocomplete: 'off', 'aria-label': 'Address at home' }), '.local'))),
+    fieldset('Address on your home WiFi',
+      h('label', { className: 'host' }, h('span', { className: 'suffix' }, h('input', { name: 'hostname', value: was.hostname, maxLength: 31, pattern: '[a-z0-9\\-]+', title: 'a–z, 0–9 and -', required: true, autocomplete: 'off', 'aria-label': 'Address on your home WiFi' }), '.local'))),
     problem,
     actions(h('button', { type: 'submit', className: 'btn primary' }, 'Save'), button('Skip', finish)));
   f.onsubmit = async (e) => {
@@ -321,7 +321,7 @@ async function form() {
       problem.hidden = false;
     }
   };
-  show(3, 'A few settings', h('p', {}, 'The setup wizard on the telescope asks for these too. They are quicker to type here.'), f);
+  show(3, 'A few settings', h('p', {}, 'You can also change these later, from your phone.'), f);
 }
 
 function locate(f, note) {
@@ -356,10 +356,10 @@ async function finish() {
       h('div', {}, h('h4', {}, 'At home'), h('p', {}, 'Scan with a phone on the same WiFi, or open ', h('a', { href: `http://${st.staIp}/`, target: '_blank', rel: 'noopener' }, st.staIp), '.')));
     const field = h('div', { className: 'way' },
       hotspotPass && await qr(`WIFI:T:WPA;S:${esc(ap)};P:${esc(hotspotPass)};;`, 'QR code that joins the telescope’s WiFi'),
-      h('div', {}, h('h4', {}, 'In the field'), h('p', {}, hotspotPass ? 'Scan to join the telescope’s own WiFi, ' : 'Join the telescope’s own WiFi, ', h('b', {}, ap),
+      h('div', {}, h('h4', {}, 'Away from home'), h('p', {}, hotspotPass ? 'Scan to join the telescope’s own WiFi, ' : 'Join the telescope’s own WiFi, ', h('b', {}, ap),
         hotspotPass ? [' (password ', h('b', {}, hotspotPass), ')'] : ' (with the password you set, or “telescope”)', '. Then open ', h('b', {}, '192.168.4.1'), '.')));
     tube(1);
-    show(4, 'Ready', h('p', {}, settings.setupDone ? 'Unplug the cable when you like. The rest happens on your phone.' : 'The rest happens on your phone. A setup wizard there checks the motors and measures how far the tube can swing.'),
+    show(4, 'Ready', h('p', {}, settings.setupDone ? 'You can unplug the cable and use your phone.' : 'Finish the setup on your phone. It checks the motors and measures how far the tube can move.'),
       h('div', { className: 'ways' }, home, field), actions(home && h('a', { className: 'btn primary', href: `http://${st.staIp}/`, target: '_blank', rel: 'noopener' }, 'Open the telescope’s page'), button('Disconnect', disconnect)));
   } catch (e) {
     failed(e, finish);
@@ -376,11 +376,11 @@ async function disconnect() {
 
 // ---------- when something goes wrong: what happened, and what to do
 const TROUBLE = {
-  BUSY: ['The port is in use', 'Another program or tab is using the board. Close it (a serial monitor, a slicer) and try again.'],
+  BUSY: ['The port is in use', 'Another program or tab is using the board. Close it and try again. It may be a serial monitor or a 3D printing program.'],
   LOST: ['The board was disconnected', 'Check the cable, then connect again.'],
   SILENT: ['The board stopped answering', 'Unplug it, plug it back in and try again.'],
-  BOOT: ['The board did not start its installer', 'Hold the BOOT button on the board while you press Try again, and let go when the writing starts.'],
-  WRITE: ['Writing stopped', 'The board is not harmed. Try again; if it keeps happening, use a shorter cable or another USB port.'],
+  BOOT: ['The board did not start its installer', 'Hold down the BOOT button on the board and press Try again. Let go when the writing starts.'],
+  WRITE: ['Writing stopped', 'The board is not damaged. Try again. If it stops again, use a shorter cable or another USB port.'],
   START: ['Installed, but the board does not answer', 'Press its reset button or unplug it for a moment, then connect again.'],
   DOWNLOAD: ['The firmware could not be downloaded', 'Check the internet connection and try again.'],
 };

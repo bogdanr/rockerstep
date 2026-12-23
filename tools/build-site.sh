@@ -89,7 +89,7 @@ def put(old, new):
     html = html.replace(old, new)
 put('<title>Rockerstep</title>', '<title>Rockerstep demo</title>')
 put('<script defer src="app.', '<link rel="stylesheet" href="demo.css">\n<script defer src="firmware.js"></script>\n<script defer src="telescope.js"></script>\n<script defer src="app.')
-put('<div id="app">', '<div class="demo-bar"><span>Demo with a simulated telescope</span><button id="push" type="button" hidden>Push the tube there</button><a href="../">Install</a></div><div id="app">')
+put('<div id="app">', '<div class="demo-bar"><span>Demo with a simulated telescope</span><button id="push" type="button" hidden>Push the tube there</button><a href="../#install" target="_top">Install</a></div><div id="app">')
 open(sys.argv[2], 'w', encoding='utf-8').write(html)
 PY
 echo "Rockerstep $VERSION: $OUT ($(du -sh "$OUT" | cut -f1))"

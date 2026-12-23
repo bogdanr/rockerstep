@@ -16,7 +16,7 @@
 body { margin: 0; background: var(--bg); color: var(--ink-2); font: 400 18px/1.55 "Hanken Grotesk", system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: clip; }
 h1, h2, h3, h4, p, dl, dd, ul, ol, fieldset { margin: 0; padding: 0; }
 h1, h2, h3 { font-family: var(--display); font-weight: 400; color: var(--ink-1); text-wrap: balance; }
-h1 { font-size: clamp(42px, 5.6vw, 84px); line-height: 1.02; letter-spacing: -0.025em; }
+h1 { font-size: clamp(42px, 5.2vw, 80px); line-height: 1.02; letter-spacing: -0.025em; }
 h2 { font-size: clamp(32px, 3.6vw, 50px); line-height: 1.08; letter-spacing: -0.02em; }
 h3 { font-size: clamp(26px, 2.4vw, 34px); line-height: 1.15; letter-spacing: -0.01em; }
 h4 { font-size: 18px; font-weight: 600; color: var(--ink-1); }
@@ -61,7 +61,7 @@ nav a:hover { color: var(--ink-1); }
 #readout { font-size: 15px; line-height: 1.4; color: var(--ink-3); }
 #readout b { display: block; font: 500 22px/1.25 var(--display); color: var(--amber); }
 #readout span { font-variant-numeric: tabular-nums; }
-#picks { display: flex; flex-wrap: wrap; justify-content: end; margin-right: -14px; min-height: 88px; align-content: start; }
+#picks { display: grid; grid-template-columns: auto auto; justify-items: end; margin-right: -14px; min-height: 88px; align-content: start; }
 #picks button { min-height: 44px; padding: 6px 14px; border: 0; border-radius: 999px; background: rgba(0, 0, 0, 0.6); color: var(--ink-2); font: inherit; font-size: 16px; cursor: pointer; }
 #picks button:hover { color: var(--ink-1); background: var(--raise-2); }
 #picks button[aria-pressed=true] { color: var(--amber); }
@@ -71,6 +71,7 @@ section:not(.hero) { max-width: 1240px; margin: 0 auto; padding: clamp(64px, 9vw
 .split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(32px, 7vw, 110px); align-items: center; }
 .flip { align-items: start; }
 h2 + p { margin-top: 20px; }
+#need p + p { margin-top: 16px; }
 .phone { justify-self: center; width: min(100%, 372px); padding: 9px; border: 1px solid var(--line-2); border-radius: 44px; background: var(--raise); }
 .phone a, .phone iframe { position: relative; display: block; width: 100%; aspect-ratio: 400 / 860; border: 0; border-radius: 35px; overflow: hidden; background: #000; }
 .phone img { width: 100%; height: 100%; object-fit: cover; object-position: top; mask-image: linear-gradient(#000 48%, transparent 80%); }
@@ -82,7 +83,6 @@ h2 + p { margin-top: 20px; }
 .parts dt, .parts dd { padding: 15px 0; border-top: 1px solid var(--line); }
 .parts dt { padding-right: 32px; color: var(--ink-1); font-weight: 600; }
 .parts dt:first-of-type, .parts dd:first-of-type { border-top: 0; padding-top: 6px; }
-.note { margin-top: 24px; padding-left: 18px; border-left: 2px solid var(--amber); }
 
 /* ---------- installer */
 #install .intro { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 40px; }
@@ -178,7 +178,8 @@ footer a { color: var(--ink-2); }
   .lead .actions { margin-top: 26px; }
   #sky { order: 1; position: static; height: min(112vw, 480px); margin-top: 8px; }
   .aim { order: 2; position: static; flex-direction: column; align-items: start; gap: 10px; width: auto; padding: 14px var(--pad) 0; text-align: left; }
-  #picks { justify-content: start; margin: 0 -14px; }
+  #picks { display: flex; min-height: 44px; margin: 0 -10px; }
+  #picks button { padding: 6px 10px; font-size: clamp(13px, 4vw, 16px); }
   .split { grid-template-columns: minmax(0, 1fr); }
   #try .phone { order: 2; width: min(100%, 300px); }
   #panel { grid-template-columns: minmax(0, 1fr); margin-inline: calc(var(--pad) * -1 + 10px); }
@@ -195,6 +196,11 @@ footer a { color: var(--ink-2); }
   .parts dt { padding-bottom: 2px; }
   .parts dt:empty { display: none; }
   .way { flex-direction: column; align-items: start; gap: 14px; }
+}
+@media (max-width: 380px) {
+  nav a:first-child { display: none; }
+  #picks { margin: 0 -6px; }
+  #picks button { padding: 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
   :root { scroll-behavior: auto; }

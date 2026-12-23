@@ -152,14 +152,14 @@ for (const size of sizes) {
     await t.heading('Connect the board');
     await t.shot('1-connect');
     await t.press('Choose the board');
-    await t.heading('Looking at the board');
+    await t.heading('Checking the board');
     await t.heading(`Install Rockerstep ${VERSION}`);
     await t.is(`document.querySelector('#view [type=checkbox]').checked`, 'a first install must offer to erase');
     await t.shot('2-install');
     await t.press('Install');
     await t.p.waitFor(`parseInt(document.querySelector('.nums b')?.textContent) >= 40`, 8000);
     await t.shot('3-writing');
-    await t.heading('Installed. Now your home WiFi');
+    await t.heading('Installed. Next, your home WiFi');
     await t.p.waitFor(`document.querySelectorAll('.nets label').length === 5`, 5000);
     await t.is('fake.erased && JSON.stringify(fake.parts.map((x) => x[0])) === "[4096,32768,61440,131072]"', 'wrong parts were written');
     await t.p.eval(`document.querySelector('.nets input').click()`);
@@ -216,7 +216,7 @@ await run('silent, but Rockerstep is in its flash: keep', desk, `fake.flashed = 
   await t.is('!fake.erased && !fake.parts', 'nothing may be touched before the answer');
   await t.shot('13-keep');
   await t.press('Install and keep them');
-  await t.heading('Installed. Now your home WiFi');
+  await t.heading('Installed. Next, your home WiFi');
   await t.is('!fake.erased');
 });
 await run('silent, but Rockerstep is in its flash: erase', desk, `fake.flashed = '0.2.0';`, async (t) => {
@@ -225,7 +225,7 @@ await run('silent, but Rockerstep is in its flash: erase', desk, `fake.flashed =
   await t.press('Install');
   await t.heading('This board already has Rockerstep');
   await t.press('Erase everything');
-  await t.heading('Installed. Now your home WiFi');
+  await t.heading('Installed. Next, your home WiFi');
   await t.is('fake.erased');
 });
 await run('no board chosen', desk, `fake.fail = 'none';`, async (t) => {
@@ -246,7 +246,7 @@ await run('boot loader silent, then it works', desk, `fake.fail = 'boot'; fake.f
   await t.heading('The board did not start its installer');
   await t.shot('12-problem');
   await t.press('Try again');
-  await t.heading('Installed. Now your home WiFi');
+  await t.heading('Installed. Next, your home WiFi');
 });
 await run('writing fails, then it works', desk, `fake.fail = 'write'; fake.fw = '0.1.9';`, async (t) => {
   await t.press('Choose the board');
@@ -254,7 +254,7 @@ await run('writing fails, then it works', desk, `fake.fail = 'write'; fake.fw = 
   await t.press('Update');
   await t.heading('Writing stopped');
   await t.press('Try again');
-  await t.heading('Installed. Now your home WiFi');
+  await t.heading('Installed. Next, your home WiFi');
 });
 await run('another chip', desk, `fake.chip = 'ESP32-S3';`, async (t) => {
   await t.press('Choose the board');

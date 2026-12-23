@@ -223,7 +223,9 @@ function draw() {
     ctx.stroke();
     ctx.fillStyle = following ? '#e3a74b' : '#ececec';
     ctx.font = '500 15px "Hanken Grotesk", system-ui';
-    ctx.fillText(target.name, target.x + 20, target.y + 1);
+    const left = target.x + 24 + ctx.measureText(target.name).width > W;
+    ctx.textAlign = left ? 'right' : 'left';
+    ctx.fillText(target.name, target.x + (left ? -20 : 20), target.y + 1);
   }
   telescope();
 }
