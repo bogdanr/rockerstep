@@ -7,14 +7,11 @@
 #   the web interface    tools/build-web.sh        -> web/dist
 #   the board image      idf.py build              -> FIRMWARE_BUILD (default platform/esp32/build)
 #   the demo             platform/web/build.sh DIR -> DEMO_BUILD     (default build/demo)
-# ESP Web Tools comes from the npm registry, pinned by version and checksum.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT=${1:?usage: tools/build-site.sh OUT_DIR}
 FW=${FIRMWARE_BUILD:-$ROOT/platform/esp32/build}
 DEMO=${DEMO_BUILD:-$ROOT/build/demo}
-EWT=10.5.2
-EWT_SHA512=i5qsHv1bnrb/9gmKEN7qIaDTMOMy6OctrgFVXStrU2s79erY2Z7IKydveNk0eDhQTarfwyR4eXspOUIF6kYawg==
 
 VERSION=$(sed -n 's/.*kFirmwareVersion.*"\(.*\)".*/\1/p' "$ROOT/core/app/app.h")
 if ! grep -aqF "$VERSION" "$FW/rockerstep.bin"; then
@@ -26,11 +23,11 @@ if [[ -e "$OUT" && ! -e "$OUT/.nojekyll" ]]; then
   exit 1
 fi
 rm -rf "$OUT"
-mkdir -p "$OUT/firmware" "$OUT/vendor/esp-web-tools"
+mkdir -p "$OUT/firmware"
 touch "$OUT/.nojekyll"
 cp -r "$ROOT"/site/* "$OUT/"
 rm "$OUT/README.md"
-cp "$ROOT/docs/img/logo.svg" "$ROOT/docs/img/push-to.webp" "$OUT/"
+cp "$ROOT/docs/img/logo.svg" "$ROOT/docs/img/tonight.webp" "$OUT/"
 
 # Separate parts, not one image: an update then leaves the settings (nvs, store) alone.
 cp "$FW/bootloader/bootloader.bin" "$FW/partition_table/partition-table.bin" "$FW/ota_data_initial.bin" "$FW/rockerstep.bin" "$OUT/firmware/"
@@ -38,8 +35,6 @@ cat > "$OUT/firmware/manifest.json" <<JSON
 {
   "name": "Rockerstep",
   "version": "$VERSION",
-  "new_install_prompt_erase": true,
-  "new_install_improv_wait_time": 15,
   "builds": [
     {
       "chipFamily": "ESP32",
@@ -54,16 +49,31 @@ cat > "$OUT/firmware/manifest.json" <<JSON
 }
 JSON
 
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
-curl -fsS -o "$tmp/ewt.tgz" "https://registry.npmjs.org/esp-web-tools/-/esp-web-tools-$EWT.tgz"
-[[ "$(openssl dgst -sha512 -binary "$tmp/ewt.tgz" | base64 -w0)" == "$EWT_SHA512" ]] || { echo "ESP Web Tools: wrong checksum" >&2; exit 1; }
-mkdir "$tmp/x"
-tar -C "$tmp/x" -xzf "$tmp/ewt.tgz"
-cp "$tmp"/x/package/dist/web/*.js "$tmp/x/package/LICENSE" "$OUT/vendor/esp-web-tools/"
-# A fixed name for the WebUSB drivers (Chrome on Android), used by settings.js.
-usb=$(cd "$OUT/vendor/esp-web-tools" && grep -l 'requestUsbSerialPort:' index-*.js)
-echo "import { i } from './$usb'; export const requestUsbSerialPort = i.requestUsbSerialPort;" > "$OUT/vendor/esp-web-tools/usb-serial.js"
+# The drawing of the telescope is the one of the setup wizard. The sky: bright stars and constellation lines.
+mkdir -p "$OUT/lib"
+cp "$ROOT/web/src/lib/dob.js" "$OUT/lib/"
+python3 -I - "$ROOT/data/catalog" "$OUT/sky.json" <<'PY'
+import json, sys
+src, dst = sys.argv[1:3]
+# Which star the telescope picks first, when several are well placed.
+order = ['Capella', 'Vega', 'Arcturus', 'Altair', 'Aldebaran', 'Pollux', 'Regulus', 'Spica', 'Procyon', 'Betelgeuse', 'Sirius', 'Antares', 'Rigel',
+         'Deneb', 'Castor', 'Fomalhaut', 'Denebola', 'Alphecca', 'Rasalhague', 'Alpheratz', 'Hamal', 'Markab', 'Enif', 'Alphard', 'Mirach', 'Diphda']
+rows = json.load(open(f'{src}/stars.json', encoding='utf-8'))['rows']
+stars, found = [], set()
+for r in rows:
+    if r[4] > 4.7 or r[1] < -48:
+        continue
+    s = [round(r[0], 2), round(r[1], 2), r[4], r[5] if r[5] is not None else 0.6]
+    if r[6] in order:
+        s += [r[6], order.index(r[6])]
+        found.add(r[6])
+    stars.append(s)
+missing = set(order) - found
+if missing:
+    sys.exit(f'stars not in the catalogue: {missing}')
+lines = [[[round(a, 1), round(d, 1)] for a, d in pts] for c in json.load(open(f'{src}/lines.json', encoding='utf-8'))['lines'] for pts in c['pts'] if max(p[1] for p in pts) > -45]
+json.dump({'stars': stars, 'lines': lines}, open(dst, 'w', encoding='utf-8'), separators=(',', ':'), ensure_ascii=False)
+PY
 
 # The demo: the interface as built for the board, with the firmware in place of the network.
 cp "$ROOT"/web/dist/app.* "$DEMO/firmware.js" "$DEMO/firmware.wasm" "$OUT/demo/"
