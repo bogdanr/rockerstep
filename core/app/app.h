@@ -19,7 +19,9 @@
 
 namespace dob::app {
 
-constexpr const char* kFirmwareVersion = "0.1.1";
+constexpr const char* kFirmwareVersion = "0.2.1";
+// RPC client id of the USB port. It says nothing about the web interface being reachable.
+constexpr int kUsbClient = -2;
 constexpr size_t kUserValueMax = 16384;
 // User-data keys: 1-12 characters a-z, 0-9, '_' (NVS keys are limited to 15 characters).
 bool validUserKey(const std::string& k);
@@ -167,6 +169,7 @@ class App {
   hw::PowerMonitor power_;
   int64_t lastNtcUs_ = 0, lastAirUs_ = 0, lastNtpUs_ = 0, lastDriverUs_ = 0;
   bool driversConfigured_ = false;
+  bool driverOff_[2] = {false, false};  // freed axes: no motor current
   bool slewCurrent_[2] = {false, false};
   bool driversDirty_ = true;
   int switchCount_[2] = {0, 0};

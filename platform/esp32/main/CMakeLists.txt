@@ -1,7 +1,7 @@
 set(DOB_ROOT ${CMAKE_CURRENT_LIST_DIR}/../../..)
 get_filename_component(DOB_ROOT ${DOB_ROOT} ABSOLUTE)
 
-set(srcs main.cpp esp_hal.cpp)
+set(srcs main.cpp esp_hal.cpp usb_serial.cpp)
 set(gen_dir ${CMAKE_CURRENT_BINARY_DIR}/assets)
 set(gen_srcs ${gen_dir}/assets_data.S ${gen_dir}/assets_table.cpp)
 if(NOT CMAKE_BUILD_EARLY_EXPANSION)

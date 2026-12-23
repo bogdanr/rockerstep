@@ -131,7 +131,7 @@ std::vector<std::pair<uint8_t, uint32_t>> registers(const DriverConfig& c, bool 
   uint32_t irun = static_cast<uint32_t>(slewing ? cur.islew : cur.irun);
   r.emplace_back(kIHOLD_IRUN, static_cast<uint32_t>(cur.ihold) | (irun << 8) | (6u << 16));
   r.emplace_back(kTPOWERDOWN, 20u);
-  uint32_t chop = 3u | (4u << 4) | (1u << 7) | (2u << 15) | (static_cast<uint32_t>(cur.vsense) << 17) |
+  uint32_t chop = (c.off ? 0u : 3u) | (4u << 4) | (1u << 7) | (2u << 15) | (static_cast<uint32_t>(cur.vsense) << 17) |
                   (static_cast<uint32_t>(mresFor(c.microsteps)) << 24) | (1u << 28) |
                   (static_cast<uint32_t>(c.doubleEdge) << 29);
   r.emplace_back(kCHOPCONF, chop);

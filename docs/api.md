@@ -36,7 +36,7 @@ Telescope → client:
 - reply: `{"t":"res","id":17,"ok":true,"r":<result>}` or
   `{"t":"res","id":17,"ok":false,"code":"BELOW_HORIZON","text":"That object is below your horizon limit."}`
   (`text` is plain words, ready to show to the user).
-- on connect: `{"t":"hello","fw":"0.1.1","sim":false}` followed by a state message.
+- on connect: `{"t":"hello","fw":"0.2.1","sim":false}` followed by a state message.
 - state: `{"t":"state", ...}` about 10 times per second (section 4).
 
 The client should send `time.set` right after connecting (phone clock), and send `mount.jog` every 100 ms
@@ -169,7 +169,7 @@ Keys: 1-12 characters `a-z 0-9 _`. Used by the web app: `lists` (observing lists
  "field":0.43,
  "test":{"running":false,"done":true,"axis":0},
  "alerts":[{"code":"SLIP_AZ","text":"Azimuth drive is slipping or loose...","level":1}],
- "sys":{"up":1234,"fw":"0.1.1","ota":false}}
+ "sys":{"up":1234,"fw":"0.2.1","ota":false}}
 ```
 
 - `mount.state`: `idle`, `slewing`, `tracking`, `jogging`, `parking`, `parked`.
@@ -247,3 +247,16 @@ asked), `always`. To send a password, set the plain text; `"********"` keeps the
 | Stellarium | Telescope control → LX200 over TCP, port 4030 (or 9999), JNow |
 | KStars/INDI | "LX200 Basic" or "LX200 OnStep" over TCP port 9999 |
 | NINA, SharpCap, ASCOM | ASCOM Alpaca: discovery on UDP 32227, HTTP port 11111, Telescope device 0 |
+
+## 9. USB port
+
+115200 baud, shared with the log. Used by the installer page (`site/`); code in `core/net/usb.*`.
+
+- **Improv Serial** packets (<https://www.improv-wifi.com/serial/>): WiFi settings, current state, device
+  information (`Rockerstep`, version, `ESP32`, host name), network list, host name, network state. A new
+  network is tried first and saved only when the telescope has joined it (35 s at most); otherwise it
+  goes back to the networks it knows.
+- **RPC lines**: `RPC {"id":1,"m":"settings.get","a":{}}` and a newline. The answer is one line,
+  `RPC {"id":1,"ok":true,"r":...}` or `RPC {"id":1,"ok":false,"code":"...","text":"..."}`. Allowed:
+  `system.info`, `settings.get`, `settings.set`, `site.set`, `time.set`, `wifi.status`. Nothing on this port
+  moves the telescope.

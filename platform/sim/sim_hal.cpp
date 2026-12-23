@@ -218,7 +218,7 @@ app::WifiStatus SimHal::wifiStatus() {
   s.apSsid = wifi_.apSsid;
   s.apIp = "127.0.0.1";
   s.apClients = 1;
-  s.staConnected = !wifi_.sta.empty();
+  s.staConnected = !wifi_.sta.empty() && wifi_.sta[0].pass != "wrong";  // a password that never works
   if (s.staConnected) {
     s.staSsid = wifi_.sta[0].ssid;
     s.staIp = "127.0.0.1";

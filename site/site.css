@@ -1,0 +1,66 @@
+/* The installer page. Same colours as the Dark theme of the telescope's interface (web/src/app.css). */
+:root {
+  --ink-1: #ececec; --ink-2: #c8c8c8; --ink-3: #a3a3a3; --rule-1: #3a3a3a; --rule-2: #262626;
+  --raise-1: #131313; --raise-2: #1f1f1f; --accent: #e3a74b; --accent-fill: #d99b3c; --on-accent: #1b1305; --danger: #f0736a;
+  color-scheme: dark;
+}
+/* ESP Web Tools' dialogs (Material tokens). */
+ewt-install-dialog, ewt-no-port-picked-dialog {
+  --md-sys-color-primary: #e3a74b; --md-sys-color-on-primary: #1b1305;
+  --md-sys-color-surface: #1f1f1f; --md-sys-color-surface-container: #1f1f1f; --md-sys-color-surface-container-high: #1f1f1f;
+  --md-sys-color-surface-container-highest: #2e2e2e; --md-sys-color-secondary-container: #2e2e2e; --md-sys-color-on-secondary-container: #ececec;
+  --md-sys-color-on-surface: #ececec; --md-sys-color-on-surface-variant: #c8c8c8; --md-sys-color-outline: #8a8a8a; --md-sys-color-outline-variant: #3a3a3a;
+  --md-ref-typeface-brand: system-ui; --md-ref-typeface-plain: system-ui;
+  --text-color: #c8c8c8; --danger-color: #f0736a;
+}
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 760px; padding: 32px 20px 48px; background: #000; color: var(--ink-2); font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+h1, h2 { margin: 0; color: var(--ink-1); font-weight: 600; line-height: 1.2; text-wrap: balance; }
+h1 { font-size: 32px; }
+h2 { font-size: 24px; }
+p { margin: 14px 0 0; text-wrap: pretty; }
+b { color: var(--ink-1); font-weight: 600; }
+a { color: var(--accent); }
+code { font-size: 0.92em; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.soft { color: var(--ink-3); font-size: 15px; }
+
+header { display: flex; align-items: center; gap: 16px; }
+header p { margin-top: 4px; }
+section { margin-top: 48px; padding-top: 32px; border-top: 1px solid var(--rule-2); }
+.intro { display: grid; grid-template-columns: 200px 1fr; gap: 32px; align-items: center; }
+.intro img { width: 100%; height: auto; border: 1px solid var(--rule-1); border-radius: 18px; }
+ul { margin: 18px 0 0; padding-left: 20px; }
+li + li { margin-top: 8px; }
+li::marker { color: var(--ink-3); }
+details { margin-top: 18px; }
+summary { cursor: pointer; color: var(--ink-1); }
+
+.btn { display: inline-block; min-height: 44px; padding: 9px 18px; border: 1px solid var(--rule-1); border-radius: 10px; background: var(--raise-2); color: var(--ink-1); font: inherit; text-decoration: none; cursor: pointer; }
+.btn:hover { border-color: var(--ink-3); }
+.btn.primary { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--on-accent); font-weight: 600; }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.note { color: var(--accent); }
+#msg:empty { display: none; }
+#msg.bad { color: var(--danger); }
+
+fieldset { margin: 28px 0 0; padding: 0; border: 0; min-width: 0; }
+legend { padding: 0; color: var(--ink-1); font-weight: 600; }
+.row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin-top: 12px; }
+.row label { display: block; color: var(--ink-3); font-size: 15px; }
+input:not([type=radio]) { display: block; width: 100%; min-height: 44px; margin-top: 4px; padding: 8px 12px; border: 1px solid var(--rule-1); border-radius: 10px; background: var(--raise-1); color: var(--ink-1); font: inherit; font-size: 17px; }
+input:user-invalid { border-color: var(--danger); }
+.suffix { display: flex; align-items: center; gap: 6px; max-width: 320px; font-size: 17px; }
+.choice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; margin-top: 16px; }
+.choice label { display: flex; align-items: center; gap: 8px; min-height: 44px; color: var(--ink-1); cursor: pointer; }
+input[type=radio] { width: 20px; height: 20px; accent-color: var(--accent); }
+footer { margin-top: 56px; color: var(--ink-3); font-size: 14px; }
+
+@media (max-width: 560px) {
+  body { padding-top: 20px; }
+  .intro { grid-template-columns: 1fr; }
+  .intro img { max-width: 220px; order: 2; margin: 0 auto; }
+}
+form > p { margin-top: 24px; }
+fieldset p { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }

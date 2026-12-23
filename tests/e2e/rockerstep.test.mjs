@@ -139,7 +139,7 @@ test('WebSocket: hello, state messages about 10 times a second, RPC replies', { 
   const c = await L.Rpc.open(T.host, T.ports.http);
   try {
     assert.equal(c.first.t, 'hello');
-    assert.equal(c.hello.fw, '0.1.1');
+    assert.equal(c.hello.fw, '0.2.1');
     assert.equal(typeof c.hello.sim, 'boolean');
     const n0 = c.stateCount;
     await delay(2000);
@@ -292,7 +292,7 @@ test('LX200: identification, position, GoTo, slewing flag, moves, disconnect', {
   try {
     assert.equal(await l.ask('\x06', { n: 1 }), 'A');
     assert.equal(await l.ask(':GVP#', { re: /#$/ }), 'Rockerstep#');
-    assert.equal(await l.ask(':GVN#', { re: /#$/ }), '0.1.1#');
+    assert.equal(await l.ask(':GVN#', { re: /#$/ }), '0.2.1#');
     const ra = await l.ask('#:GR#', { re: /#$/ });
     const dec = await l.ask(':GD#', { re: /#$/ });
     assert.match(ra, /^\d\d:\d\d:\d\d#$/);
@@ -469,7 +469,7 @@ test('maxClients: idle keep-alive sockets dropped first, new clients refused', {
       for (let i = 0; i < max; i++) {
         const l = await L.Line.open(M.host, M.ports.lx200);
         lines.push(l);
-        assert.equal(await l.ask(':GVN#', { re: /#$/ }), '0.1.1#', `client ${i + 1}`);
+        assert.equal(await l.ask(':GVN#', { re: /#$/ }), '0.2.1#', `client ${i + 1}`);
       }
       await L.waitFor('the idle HTTP connection to be dropped', () => idleClosed, 3000, 20);
       idle.destroy();
@@ -484,7 +484,7 @@ test('maxClients: idle keep-alive sockets dropped first, new clients refused', {
       const again = await L.Line.open(M.host, M.ports.lx200);
       lines.push(again);
       assert.equal(await again.ask(':GVP#', { re: /#$/ }), 'Rockerstep#');
-      for (const l of lines) assert.equal(await l.ask(':GVN#', { re: /#$/ }), '0.1.1#');
+      for (const l of lines) assert.equal(await l.ask(':GVN#', { re: /#$/ }), '0.2.1#');
     } else {
       // Against a running firmware: open clients until one is refused; the limit holds.
       let refused = false;
@@ -492,7 +492,7 @@ test('maxClients: idle keep-alive sockets dropped first, new clients refused', {
         const l = await L.Line.open(M.host, M.ports.lx200);
         lines.push(l);
         const r = await l.ask(':GVN#', { re: /#$/, timeout: t(2000) }).catch(() => '');
-        if (r !== '0.1.1#') refused = true;
+        if (r !== '0.2.1#') refused = true;
       }
       assert.ok(refused, `no connection was refused with ${lines.length} clients`);
       for (const l of lines) l.close();

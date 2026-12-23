@@ -18,7 +18,7 @@ by the IDF component manager on the first build.
 
 ## Flash (first time, over USB)
 
-Close anything that uses the serial port (e.g. a serial monitor), then:
+The [installer page](../../site/README.md) does this from the browser. For your own builds: close anything that uses the serial port (e.g. a serial monitor), then:
 
 ```sh
 idf.py -p /dev/ttyUSB0 erase-flash    # first time only: removes the old firmware's settings areas

@@ -118,8 +118,8 @@ TEST("lx200: identification, precision, split and batched commands, unknown comm
   Lx200 s(r.app);
   CHECK_EQ_STR(lx(s, "\x06"), "A");
   CHECK_EQ_STR(lx(s, ":GVP#"), "Rockerstep#");
-  CHECK_EQ_STR(lx(s, ":GVN#"), "0.1.1#");
-  CHECK_EQ_STR(lx(s, ":GVF#"), "Rockerstep 0.1.1#");
+  CHECK_EQ_STR(lx(s, ":GVN#"), "0.2.1#");
+  CHECK_EQ_STR(lx(s, ":GVF#"), "Rockerstep 0.2.1#");
   std::string date = lx(s, ":GVD#");
   CHECK(date.size() == 12 && date[3] == ' ' && date[6] == ' ' && date.back() == '#');
   std::string tm = lx(s, ":GVT#");
@@ -128,7 +128,7 @@ TEST("lx200: identification, precision, split and batched commands, unknown comm
   CHECK_EQ_STR(lx(s, ":GV"), "");
   CHECK_EQ_STR(lx(s, "P"), "");
   CHECK_EQ_STR(lx(s, "#"), "Rockerstep#");
-  CHECK_EQ_STR(lx(s, "#:GVN#:GT#\r\n:GVP#"), "0.1.1#60.1#Rockerstep#");
+  CHECK_EQ_STR(lx(s, "#:GVN#:GT#\r\n:GVP#"), "0.2.1#60.1#Rockerstep#");
   // Precision.
   CHECK(lx(s, ":GR#").size() == 9);   // HH:MM:SS#
   CHECK(lx(s, ":GD#").size() == 10);  // sDD*MM:SS#
@@ -146,7 +146,7 @@ TEST("lx200: identification, precision, split and batched commands, unknown comm
   CHECK_EQ_STR(lx(s, ":Gr#"), "05:34:32#");
   CHECK_EQ_STR(lx(s, ":Sa+45*00:00#:Sz120*00:00#"), "11");
   // Unknown commands: no reply, logged.
-  CHECK_EQ_STR(lx(s, ":XYZ#:AA#:GVN#"), "0.1.1#");
+  CHECK_EQ_STR(lx(s, ":XYZ#:AA#:GVN#"), "0.2.1#");
   CHECK(r.app.logText().find("unknown command :XYZ#") != std::string::npos);
   // Overlong garbage is dropped without breaking the stream.
   CHECK_EQ_STR(lx(s, ":" + std::string(200, 'x') + "#:GVP#"), "Rockerstep#");
@@ -462,7 +462,7 @@ TEST("alpaca: protocol rules, management API, discovery and the setup page") {
   CHECK(m["Value"].at(0)["DeviceNumber"].asInt() == 0);
   CHECK(!m["Value"].at(0)["UniqueID"].asStr().empty());
   m = json::Value::parse(c.raw("GET", "/management/v1/description", "").body);
-  CHECK_EQ_STR(m["Value"]["ManufacturerVersion"].asStr(), "0.1.1");
+  CHECK_EQ_STR(m["Value"]["ManufacturerVersion"].asStr(), "0.2.1");
   // Discovery and the setup page.
   CHECK(proto::Alpaca::isDiscoveryRequest("alpacadiscovery1", 16));
   CHECK(!proto::Alpaca::isDiscoveryRequest("alpacadiscovery", 15));

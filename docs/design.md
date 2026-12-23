@@ -98,7 +98,8 @@ supported. Tension screws engage and free the drives; optional switches tell the
 Tasks on the ESP32: step ISRs (one GPTimer per axis, core 1); motion 500 Hz (encoders, control, core 1);
 planner 20 Hz (sky maths, state machine); net (one select() loop, core 0); aux 10 Hz (sensors, thermal,
 LEDs, driver refresh, persistence). The same `tick()` code runs in the simulator, threaded in real time
-or single-threaded with a simulated clock for fast tests.
+or single-threaded with a simulated clock for fast tests. `platform/web` compiles the core and the simulator
+to WebAssembly for the browser demo.
 
 Ports: HTTP 80 (sim 8080), Alpaca 11111 + UDP discovery 32227, LX200 / Basic Encoder 4030 and 9999
 (protocol detected from the first byte), DNS 53 on the hotspot.
@@ -146,20 +147,23 @@ Ports: HTTP 80 (sim 8080), Alpaca 11111 + UDP discovery 32227, LX200 / Basic Enc
 - [x] P4 Web interface
 - [x] P5 ESP32 platform layer, target build, QEMU run, e2e on QEMU
 - [x] P6 Review, bug hunt, docs (wiring, first flash, bench checklist)
-- [ ] P7 First flash and bench checklist on the real board ([first-flash.md](first-flash.md))
+- [x] P7 First flash on the real board, installer page and browser demo
+- [ ] P8 Bench checklist: motors, angle sensors ([first-flash.md](first-flash.md))
 
 ### Verification results (2026-12-08)
 
 | Check | Result |
 |---|---|
-| C++ unit tests (host) | 69 tests, 1573 checks, 0 failures; also clean under ASan/UBSan |
+| C++ unit tests (host) | 75 tests, 1719 checks, 0 failures; also clean under ASan/UBSan |
 | astro vs astropy (48 random cases) | GMST exact, GAST 0.21″, apparent place 0.30″, alt/az 0.70″, refraction < 0.01″ above 15° |
 | Pointing in simulation (true mount with 21′ index error, tilt, mechanical errors) | 2 stars ~30′; 3 stars 2–4′; after sky calibration 0.1–0.8′; tracking 20 min 0.4″ RMS |
 | Web logic tests (node) | 48/48; star identification 88.5 % automatic, 0 % confidently wrong (level base, 0.2° noise) |
 | Network e2e (node, real sockets) against the simulator | 13/13, also with ASan/UBSan |
 | Network e2e against the real ESP32 image in QEMU | 12/12 (+1 simulator-only), restore with restart included |
-| Web click-through (headless Chromium) against the simulator | 16/16; 160 screenshots, no console errors, red-only night mode, readable contrast in the Dark theme |
+| Web click-through (headless Chromium) against the simulator | 17/17; 160 screenshots, no console errors, red-only night mode, readable contrast in the Dark theme |
 | ASCOM ConformU 4.5.3 (conformance + Alpaca protocol) against the simulator | "no errors, warnings or issues" (`tests/e2e/conformu-report.txt`) |
+| Installer page with the real E4 (2026-12-23, over USB) | 0.1.1 to 0.2.0 in 140 s, settings, alignment and user data unchanged; Improv: device information, network list, wrong password reported and the old network rejoined; settings form read and saved |
+| Browser demo (WebAssembly) | GoTo and push-to reach the target in headless Chromium |
 | Firmware update in QEMU | wrong image refused; valid image installed; unconfirmed image rolled back; confirmed image kept |
 | ESP32 target build (-Werror) | board image 1.95 MB (4 MB slot), QEMU image 1.57 MB |
 | Independent review of the board layer against the IDF 6.1.1 sources | no blocking issue; 13 improvements applied |

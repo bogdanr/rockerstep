@@ -1,7 +1,7 @@
 # First flash and first start
 
-Rockerstep has not run on a real board yet (see the status in the [README](../README.md)). Do the
-bench checklist below before the board goes into the telescope.
+Motors and angle sensors have not been proven on real hardware yet (see the status in the
+[README](../README.md)). Do the bench checklist below before the board goes into the telescope.
 
 ## Before you flash
 
@@ -11,25 +11,27 @@ Back up what is on the board now, so you can always go back:
 esptool --chip esp32 -p /dev/ttyUSB0 -b 460800 read-flash 0 0x1000000 e4-backup.bin
 ```
 
-## Flash over USB
+## Install from the browser
 
-Close anything that uses the serial port, such as a serial monitor. With the files of a release:
+Open **<https://bogdanr.github.io/rockerstep/>** in Chrome, Edge or Firefox on a computer, or in Chrome
+on an Android phone with a USB adapter. Press **Connect the board** and pick the USB serial port. For
+the first install tick **Erase device**: OnStepX and Marlin leave their own data where this firmware
+keeps its WiFi calibration and settings. Updates leave that box alone and keep your settings.
+
+The same page can then join your home WiFi and set your location, telescope and hotspot password.
+
+## Or with esptool
+
+Close anything that uses the serial port, such as a serial monitor. With the four
+files from the page's `firmware/` folder or your own build:
 
 ```sh
-esptool --chip esp32 -p /dev/ttyUSB0 erase-flash
-esptool --chip esp32 -p /dev/ttyUSB0 -b 460800 write-flash 0x0 rockerstep-0.1.0-full.bin
-```
-
-The erase matters the first time: OnStepX and Marlin leave their own data where this firmware keeps
-its WiFi calibration and settings. esptool 4.x spells the commands `erase_flash`, `write_flash` and
-`read_flash`.
-
-The same with separate files, after the erase:
-
-```sh
+esptool --chip esp32 -p /dev/ttyUSB0 erase-flash     # first time only
 esptool --chip esp32 -p /dev/ttyUSB0 -b 460800 write-flash --flash-mode dio --flash-size 16MB \
   0x1000 bootloader.bin 0x8000 partition-table.bin 0xf000 ota_data_initial.bin 0x20000 rockerstep.bin
 ```
+
+esptool 4.x spells the commands `erase_flash`, `write_flash` and `read_flash`.
 
 From source, `idf.py -p /dev/ttyUSB0 erase-flash` and `idf.py -p /dev/ttyUSB0 flash` do the same:
 see [platform/esp32/README.md](../platform/esp32/README.md).

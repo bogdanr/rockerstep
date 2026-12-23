@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 namespace dob::app {
@@ -288,16 +289,21 @@ void App::writeDrivers(int64_t now, bool force) {
   bool slew[2];
   for (int i = 0; i < 2; i++) slew[i] = std::fabs(snap.axes[i].rateCmd) > 0.3 * kDeg;
   if (motorTestActive_.load()) slew[motorTest_.axis] = true;
+  // A freed axis gets no current, so it turns by hand. (The enable line is shared by both motors.)
+  bool off[2];
+  for (int i = 0; i < 2; i++) off[i] = (snap.axisFreeUser[i] || snap.axisSlipLatched[i]) && !motorTestActive_.load();
   bool changed = slew[0] != slewCurrent_[0] || slew[1] != slewCurrent_[1];
-  bool full = force || driversDirty_ || now - lastDriverUs_ >= 1000000;
+  bool full = force || driversDirty_ || off[0] != driverOff_[0] || off[1] != driverOff_[1] || now - lastDriverUs_ >= 1000000;
   if (!full && !changed) return;
   Settings s = settings();
   uint8_t dg[8];
   for (int i = 0; i < 2; i++) {
-    auto regs = hw::tmc2209::registers(driverConfig(s, i), slew[i]);
+    hw::tmc2209::DriverConfig dc = driverConfig(s, i);
+    dc.off = off[i];
+    auto regs = hw::tmc2209::registers(dc, slew[i]);
     for (const auto& r : regs) {
       if (!full && r.first != hw::tmc2209::kIHOLD_IRUN) continue;
-      hw::tmc2209::writeDatagram(driverConfig(s, i).address, r.first, r.second, dg);
+      hw::tmc2209::writeDatagram(dc.address, r.first, r.second, dg);
       hal_.tmcWrite(dg, 8);
     }
   }
@@ -318,6 +324,8 @@ void App::writeDrivers(int64_t now, bool force) {
   }
   slewCurrent_[0] = slew[0];
   slewCurrent_[1] = slew[1];
+  driverOff_[0] = off[0];
+  driverOff_[1] = off[1];
 }
 
 void App::sensorsTick(int64_t now) {
@@ -467,7 +475,7 @@ void App::auxTick() {
   writeDrivers(now, false);
   // Parked motors rest, except where steps are counted: a motor without current may settle a few steps away.
   const bool counting = !snap.axes[0].sensor || !snap.axes[1].sensor;
-  hal_.motorsEnable(driversConfigured_ &&
+  hal_.motorsEnable(driversConfigured_ && !(driverOff_[0] && driverOff_[1]) &&
                     (snap.state != motion::MountState::Parked || counting || motorTestActive_.load()));
   sensorsTick(now);
   switchesTick();

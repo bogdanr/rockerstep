@@ -47,6 +47,7 @@ struct DriverConfig {
   double slewMa = 700;
   double rsense = 0.11;       // ohm (E4: R110 read on the board)
   bool stealthChop = false;   // false = spreadCycle
+  bool off = false;           // bridges off: no current at all, the motor turns freely
   bool doubleEdge = true;     // step on both edges (the step pin toggles once per step)
 };
 struct Currents {

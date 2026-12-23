@@ -1,6 +1,7 @@
 // JSON-RPC methods used by the web interface. See docs/api.md.
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 #include "app.h"
 
@@ -50,7 +51,7 @@ bool App::parseSky(const json::Value& a, double& raJ, double& decJ, std::string&
 }
 
 RpcResult App::rpc(const std::string& m, const json::Value& a, int clientId) {
-  clientServed_.store(true, std::memory_order_relaxed);
+  if (clientId != kUsbClient) clientServed_.store(true, std::memory_order_relaxed);
   const int64_t now = hal_.monoUs();
   std::string err;
 

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Install Rockerstep, GoTo and push-to firmware for Dobsonian telescopes, from your browser.">
+<title>Rockerstep: install and set up</title>
+<link rel="icon" href="logo.svg">
+<link rel="stylesheet" href="site.css">
+<script type="module" src="vendor/esp-web-tools/install-button.js"></script>
+<script type="module" src="settings.js"></script>
+</head>
+<body>
+<header>
+  <img src="logo.svg" alt="" width="64" height="64">
+  <div>
+    <h1>Rockerstep</h1>
+    <p>GoTo and push-to for your Dobsonian, from your phone.</p>
+  </div>
+</header>
+
+<main>
+<section class="intro">
+  <img src="push-to.webp" alt="The push-to radar on a phone: a dot moves to the centre as the tube is pushed towards M33" width="400" height="860">
+  <div>
+    <h2>Try it first</h2>
+    <p>The demo is the telescope's own firmware running in this browser, with a simulated telescope attached. Pick an object, press Go, or let the radar guide you.</p>
+    <p><a class="btn" href="demo/">Open the demo</a></p>
+    <p class="soft">Free and open source. <a href="https://github.com/bogdanr/rockerstep">Source, parts and wiring on GitHub</a></p>
+  </div>
+</section>
+
+<section id="install">
+  <h2>Install or update</h2>
+  <p>For the FYSETC E4 board. Turn the 12–24 V motor supply off, connect the board with a USB data cable, then:</p>
+  <p id="serial">
+    <esp-web-install-button manifest="firmware/manifest.json">
+      <button slot="activate" class="btn primary">Connect the board</button>
+    </esp-web-install-button>
+  </p>
+  <p id="no-serial" class="note" hidden>This browser cannot reach USB devices. Open this page in Chrome, Edge or Firefox on a computer, or in Chrome on an Android phone with a USB adapter. iPhones and iPads cannot do it.</p>
+  <ul>
+    <li>Writing takes about two and a half minutes. Leave the page open.</li>
+    <li><b>Updating Rockerstep</b> keeps your settings, alignment and calibration.</li>
+    <li><b>First install:</b> tick <i>Erase device</i> when asked. Old firmware leaves data behind that gets in the way. To be able to go back, <a href="https://github.com/bogdanr/rockerstep/blob/main/docs/first-flash.md#before-you-flash">save a copy of the old firmware</a> first.</li>
+    <li>When it is done you can put the telescope on your home WiFi, or skip that. In the field it makes its own: join <b>Rockerstep-XXXX</b>, password <b>telescope</b>, and open <b>http://192.168.4.1</b>.</li>
+  </ul>
+  <p class="soft">Version <span id="version">…</span>. Installed already and on your WiFi? You can also update from the telescope's own page: <a href="firmware/rockerstep.bin" download>download the update file</a>.</p>
+  <details>
+    <summary>The board is not in the list</summary>
+    <ul>
+      <li>Try another cable. Many USB cables only charge.</li>
+      <li>It is called “USB Serial” or “CH340”. Windows and older macOS may need the <a href="https://www.wch-ic.com/downloads/CH341SER_ZIP.html">CH340 driver</a>.</li>
+      <li>On Linux your user must be in the <code>dialout</code> group (<code>uucp</code> on Arch).</li>
+      <li>Close other programs that use the port: a serial monitor, a slicer, another tab.</li>
+    </ul>
+  </details>
+</section>
+
+<section id="settings">
+  <h2>Settings</h2>
+  <p>Optional. The setup wizard on the telescope asks for the same things; here you can fill them in with a keyboard, over the same cable.</p>
+  <p id="connect-row"><button id="connect" class="btn" type="button">Read the settings</button></p>
+  <p id="msg" role="status"></p>
+  <form id="form" hidden>
+    <fieldset>
+      <legend>Where you observe</legend>
+      <div class="row">
+        <label>Latitude <input name="lat" type="number" step="any" min="-90" max="90" required></label>
+        <label>Longitude <input name="lon" type="number" step="any" min="-180" max="180" required></label>
+        <label>Height, m <input name="elev" type="number" step="1" min="-500" max="9000" required></label>
+      </div>
+      <p><button id="locate" class="btn" type="button">Use this device's location</button> <span id="locmsg" class="soft">North and east are positive.</span></p>
+    </fieldset>
+    <fieldset>
+      <legend>Telescope</legend>
+      <div class="row">
+        <label>Aperture, mm <input name="aperture" type="number" step="any" min="20" max="2000" required></label>
+        <label>Focal length, mm <input name="focal" type="number" step="any" min="100" max="20000" required></label>
+      </div>
+      <div class="choice" role="radiogroup" aria-label="Angle sensors">
+        <span>Angle sensors</span>
+        <label><input type="radio" name="sensors" value="1"> Fitted</label>
+        <label><input type="radio" name="sensors" value="0"> Not fitted</label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Its own WiFi</legend>
+      <div class="row">
+        <label>Network name <input name="apSsid" maxlength="32" required autocomplete="off"></label>
+        <label>New password <input name="apPass" minlength="8" maxlength="63" placeholder="unchanged" autocomplete="off"></label>
+      </div>
+      <div class="row">
+        <label>Address on your home network <span class="suffix"><input name="hostname" maxlength="31" pattern="[a-z0-9\-]+" title="a–z, 0–9 and -" required autocomplete="off">.local</span></label>
+      </div>
+    </fieldset>
+    <p><button class="btn primary" type="submit">Save</button> <button id="close" class="btn" type="button">Disconnect</button></p>
+  </form>
+</section>
+</main>
+
+<footer>
+  <p>Nothing you enter here leaves this computer except through the cable. Rockerstep is GPL-3.0; installing uses <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a> (<a href="vendor/esp-web-tools/LICENSE">Apache-2.0</a>).</p>
+</footer>
+</body>
+</html>

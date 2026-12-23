@@ -117,6 +117,26 @@ TEST("app: drivers are configured over the UART with the right currents") {
   CHECK((regs[0][hw::tmc2209::kIHOLD_IRUN] & 0x1F1F) == 0);
 }
 
+TEST("app: freed drives have no motor current") {
+  sim::SimRunner r(6);
+  setup(r);
+  r.run(2.0);
+  auto toff = [&](uint8_t addr) { return r.hal.tmcRegisters()[addr][hw::tmc2209::kCHOPCONF] & 0xF; };
+  CHECK(r.hal.motorsEnabled() && toff(1) == 3 && toff(3) == 3);
+  // One axis: the enable line is shared, so that driver alone switches its bridges off.
+  CHECK(call(r, "mount.drives", R"({"on":false,"axis":1})").ok);
+  r.run(0.3);
+  CHECK(r.hal.motorsEnabled() && toff(1) == 3 && toff(3) == 0);
+  CHECK(call(r, "mount.drives", R"({"on":false})").ok);
+  r.run(0.3);
+  CHECK(!r.hal.motorsEnabled() && toff(1) == 0 && toff(3) == 0);
+  r.run(5);  // the periodic rewrite keeps them off
+  CHECK(!r.hal.motorsEnabled() && toff(1) == 0 && toff(3) == 0);
+  CHECK(call(r, "mount.drives", R"({"on":true})").ok);
+  r.run(0.3);
+  CHECK(r.hal.motorsEnabled() && toff(1) == 3 && toff(3) == 3);
+}
+
 TEST("app: two-star alignment, GoTo, then sky calibration over RPC") {
   sim::SimRunner r(7);
   setup(r);

@@ -217,7 +217,6 @@ class Mount {
   bool slipLatched_[2] = {false, false};
   uint32_t lastPushCount_[2] = {0, 0};
   uint32_t serial_[2] = {0, 0};
-  bool wasFree_[2] = {false, false};
   int64_t encBadSinceUs_[2] = {0, 0};
 
   AxisRef refs_[2];

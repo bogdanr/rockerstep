@@ -133,6 +133,19 @@ void WifiNet::begin() {
 
 void WifiNet::apply(const app::WifiConfig& cfg) {
   std::lock_guard<std::mutex> lk(mu_);
+  // Only the list of known networks changed, and the one in use is still on it: keep the connection.
+  if (haveCfg_ && !reconfigure_ && sta_ == Sta::Connected && cfg.apSsid == cfg_.apSsid && cfg.apPass == cfg_.apPass &&
+      cfg.apChannel == cfg_.apChannel && cfg.apAlways == cfg_.apAlways && cfg.hostname == cfg_.hostname) {
+    auto passOf = [this](const app::WifiConfig& c) {
+      for (const auto& n : c.sta)
+        if (n.ssid == staSsid_) return n.pass;
+      return std::string("\n");  // not on the list
+    };
+    if (passOf(cfg) != "\n" && passOf(cfg) == passOf(cfg_)) {
+      cfg_ = cfg;
+      return;
+    }
+  }
   cfg_ = cfg;
   haveCfg_ = true;
   reconfigure_ = true;

@@ -20,6 +20,7 @@
 #include "net/server.h"
 #include "network.h"
 #include "nvs_flash.h"
+#include "usb_serial.h"
 
 namespace {
 
@@ -168,6 +169,8 @@ extern "C" void app_main(void) {
     ESP_LOGE(TAG, "server: %s", err.c_str());
     application.log("network server: %s", err.c_str());
   }
+
+  esp32::startUsbSerial(application);
 
   xTaskCreatePinnedToCore(motionTask, "motion", 6144, nullptr, 20, nullptr, 1);
   xTaskCreatePinnedToCore(plannerTask, "planner", 8192, nullptr, 12, nullptr, 1);

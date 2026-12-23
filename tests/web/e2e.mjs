@@ -427,7 +427,8 @@ try {
       await page.waitFor(`document.querySelector('.pad.tap .a-up').disabled`, 4000);
       await page.eval(`location.hash = '#/align'`);
       await expectText(/Level the tube/, 4000);
-      if (!(await page.eval(`[...document.querySelectorAll('.choice')].every((b) => b.disabled)`))) throw new Error('aligning allowed without a level tube');
+      // Aligning is not offered without a level tube (the page learns it with the next state message).
+      await page.waitFor(`document.querySelector('.choice') && [...document.querySelectorAll('.choice')].every((b) => b.disabled)`, 2000);
       await clickText('button.btn', 'Set level');
       await page.waitFor(`[...document.querySelectorAll('.choice')].some((b) => !b.disabled)`, 4000);
     });

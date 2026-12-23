@@ -369,7 +369,7 @@ function stateMsg() {
   };
 }
 const r1 = (x) => Math.round(x * 10) / 10;
-const FW = { version: '0.1.1', build: '2026-12-08 mock' };
+const FW = { version: '0.2.1', build: '2026-12-08 mock' };
 
 // ---------------------------------------------------------------- RPC
 class RpcError extends Error {
@@ -816,7 +816,7 @@ const server = http.createServer(async (req, res) => {
   if (p === '/api/ota' && req.method === 'POST') {
     const body = await readBody(req);
     if (body.length < 1024) return send(res, 400, { ok: false, error: 'That file is too small to be a firmware image.' }, { 'Content-Type': 'application/json' });
-    FW.version = '0.1.1';
+    FW.version = '0.2.1';
     addLog(`firmware update received (${body.length} bytes)`);
     send(res, 200, { ok: true }, { 'Content-Type': 'application/json' });
     setTimeout(restart, 800);
