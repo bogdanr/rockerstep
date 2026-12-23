@@ -68,7 +68,11 @@ not possible on this board: the line has a filter that is too slow for it.
 | (spare) | Z, E0 | held at zero current |
 
 You don't have to get the motor direction right: the setup wizard measures it, together with the
-real gear ratio.
+real gear ratio. (Without angle sensors you tell it which way the axis went, and you type the gear ratio.)
+
+The default currents are 800 mA running, 1200 mA slewing and 400 mA holding (RMS), for 2 A motors. The
+drivers need their heat sinks. If a motor gets too hot to touch or skips steps, change them in
+More → Settings → Motor currents.
 
 ## Angle sensors (MT6835 boards, SPI)
 
@@ -80,11 +84,17 @@ real gear ratio.
 | MISO | 7 (DAT0) | GPIO19 | SDO/MISO | SDO/MISO |
 | MOSI | 3 (CMD) | GPIO23 | SDI/MOSI | SDI/MOSI |
 | CS azimuth | 2 (CD/DAT3) | GPIO5 | CS | — |
-| CS altitude | I2C header P17 SDA | GPIO21 | — | CS |
+| CS altitude | I2C header P17 pin 2 (SDA) | GPIO21 | — | CS |
+
+The P17 header is, from pin 1: SCL, SDA, GND, **+5 V**. Never connect its pin 4 to an encoder board
+or a 3.3 V sensor; take 3.3 V from the micro-SD VDD pin.
 
 These are micro-SD pin numbers; the breakout's labels may use the SD names CLK, CMD, DAT0, CD/DAT3.
 Use short twisted or shielded cable: the bus runs at 2 MHz. The web interface shows "weak magnet"
 if a magnet is too far from its chip.
+
+The sensors can come later. Without them choose "Not fitted" in the setup wizard: the telescope counts
+motor steps from the level tube.
 
 ## Sensors
 

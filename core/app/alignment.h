@@ -50,6 +50,7 @@ class Alignment {
 
  private:
   void refitLocked();
+  bool azSensor() const;
   json::Value pointsJson(const std::vector<model::AlignPoint>& pts) const;
 
   motion::Mount& mount_;

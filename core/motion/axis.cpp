@@ -25,15 +25,45 @@ void AxisController::reset(double encAngle, int64_t steps, int64_t nowUs) {
   st_.tUs = nowUs;
 }
 
+void AxisController::configure(const AxisConfig& c) {
+  const double before = motorAngle(st_.steps);
+  const bool hadSensor = cfg_.sensor;
+  const bool rescaled = c.stepsPerRad != cfg_.stepsPerRad || c.motorReverse != cfg_.motorReverse;
+  cfg_ = c;
+  if (rescaled) {
+    offset_ += before - motorAngle(st_.steps);
+    histCount_ = 0;
+    histHead_ = 0;
+  }
+  if (cfg_.sensor) {
+    st_.homed = true;
+    if (!hadSensor) initialized_ = false;  // start again from the encoder
+  } else if (hadSensor || !cfg_.needsHome) {
+    st_.homed = !cfg_.needsHome;
+    freeLatched_ = false;
+    st_.slipped = false;
+  }
+  st_.sensor = cfg_.sensor;
+}
+
+void AxisController::setPosition(double angle, bool known) {
+  if (cfg_.sensor) return;
+  if (known) {
+    offset_ = angle - motorAngle(st_.steps);
+    st_.est = st_.enc = angle;
+  }
+  st_.homed = known || !cfg_.needsHome;
+}
+
 double AxisController::limitRate(double v, double est) const {
   const double a = 0.8 * cfg_.accel;
-  if (v > 0 && cfg_.limitMax < 1e8) {
-    double room = cfg_.limitMax - est;
+  if (v > 0 && limitMax() < 1e8) {
+    double room = limitMax() - est;
     double vmax = room > 0 ? std::sqrt(2.0 * a * room) : 0.0;
     if (v > vmax) v = vmax;
   }
-  if (v < 0 && cfg_.limitMin > -1e8) {
-    double room = est - cfg_.limitMin;
+  if (v < 0 && limitMin() > -1e8) {
+    double room = est - limitMin();
     double vmax = room > 0 ? std::sqrt(2.0 * a * room) : 0.0;
     if (-v > vmax) v = -vmax;
   }
@@ -55,6 +85,7 @@ double AxisController::tick(int64_t nowUs, double encAngle, bool encOk, int64_t 
   lastUs_ = nowUs;
 
   const double mot = motorAngle(steps);
+  if (!cfg_.sensor) encOk = false;  // whatever is on the bus is not this axis
   const bool forcedFree = ref.mode == AxisMode::Free;
 
   // Leave Free when the planner asks (new serial) and the axis is not forced free.
@@ -174,9 +205,9 @@ double AxisController::tick(int64_t nowUs, double encAngle, bool encOk, int64_t 
     if (dv < -maxDv) dv = -maxDv;
     rateCmd_ += dv;
   }
-  st_.atLimit = (cfg_.limitMax < 1e8 && est >= cfg_.limitMax - 1e-5) || (cfg_.limitMin > -1e8 && est <= cfg_.limitMin + 1e-5);
-  if ((cfg_.limitMax < 1e8 && est >= cfg_.limitMax && rateCmd_ > 0) ||
-      (cfg_.limitMin > -1e8 && est <= cfg_.limitMin && rateCmd_ < 0)) {
+  st_.atLimit = (limitMax() < 1e8 && est >= limitMax() - 1e-5) || (limitMin() > -1e8 && est <= limitMin() + 1e-5);
+  if ((limitMax() < 1e8 && est >= limitMax() && rateCmd_ > 0) ||
+      (limitMin() > -1e8 && est <= limitMin() && rateCmd_ < 0)) {
     rateCmd_ = 0;
   }
 
@@ -186,7 +217,8 @@ double AxisController::tick(int64_t nowUs, double encAngle, bool encOk, int64_t 
   st_.rateCmd = rateCmd_;
   st_.steps = steps;
   st_.mode = mode;
-  st_.encOk = encOk;
+  if (!cfg_.sensor) st_.encRate = rateCmd_;
+  st_.encOk = encOk || !cfg_.sensor;
   double stepsPerSec = rateCmd_ * cfg_.stepsPerRad;
   return cfg_.motorReverse ? -stepsPerSec : stepsPerSec;
 }

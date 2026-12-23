@@ -36,14 +36,17 @@ Telescope → client:
 - reply: `{"t":"res","id":17,"ok":true,"r":<result>}` or
   `{"t":"res","id":17,"ok":false,"code":"BELOW_HORIZON","text":"That object is below your horizon limit."}`
   (`text` is plain words, ready to show to the user).
-- on connect: `{"t":"hello","fw":"0.1.0","sim":false}` followed by a state message.
+- on connect: `{"t":"hello","fw":"0.1.1","sim":false}` followed by a state message.
 - state: `{"t":"state", ...}` about 10 times per second (section 4).
 
 The client should send `time.set` right after connecting (phone clock), and send `mount.jog` every 100 ms
 while a direction is held (the telescope stops 450 ms after the last one, and also when the socket closes).
 
-Error codes: `NO_TIME`, `NOT_ALIGNED`, `BELOW_HORIZON`, `OUT_OF_LIMITS`, `PARKED`, `NO_ENCODER`, `DRIVE_FREE`,
+Error codes: `NO_TIME`, `NOT_ALIGNED`, `BELOW_HORIZON`, `OUT_OF_LIMITS`, `PARKED`, `NO_ENCODER`, `NO_LEVEL`, `DRIVE_FREE`,
 `BAD_PARAM`, `NO_TARGET`, `NEAR_SUN`, `NO_SAVED`, `FIT_FAILED`, `NO_SENSOR`, `TOO_BIG`, `STORE`, `UNKNOWN_METHOD`.
+
+`NO_LEVEL`: the altitude axis has no sensor (`axes[1].encoder` false) and nobody has called
+`wizard.setZero` since power-on, or the position was lost since.
 
 ## 3. Methods
 
@@ -102,11 +105,11 @@ with `capture` and the identified coordinates for each.
 | `settings.get` | | settings (section 7); passwords shown as `"********"` |
 | `settings.set` | a partial settings object (only the keys to change) | `{settings, warnings}` |
 | `settings.reset` | `keepNetwork`? (default true) | settings |
-| `wizard.encoders` | | `[{ok, raw, angle, crcErrors, status}, {...}]` (az, alt) |
-| `wizard.setZero` | `axis`, `angle` | sets that encoder so its current position reads `angle` (alt: tube level = 0). Clears the alignment |
+| `wizard.encoders` | | `[{ok, fitted, known, raw, angle, crcErrors, status}, {...}]` (az, alt). `fitted` false: `angle` is counted from motor steps, and means nothing until `known` |
+| `wizard.setZero` | `axis`, `angle` | the axis stands at `angle` now (alt: tube level = 0). Clears the alignment. With a sensor the zero is stored; without one it lasts until power-off or until the drives are freed |
 | `wizard.move` | `axis`, `degrees` (signed axis degrees: + = up / clockwise, ≤ 90), `speed`: `"half"`/`"full"` of the axis maximum, or deg/s | one motor moves while the encoder measures it (direction, gear ratio). Altitude needs the measured range (`NO_LIMITS`), may not end outside it (`OUT_OF_LIMITS`), and stops at once if the encoder leaves it. Also stops if the axis moves > 1.5× the command, or the page disconnects. `BUSY` while a move runs. (`wizard.motorTest` = same, `speed` in deg/s) |
 | `wizard.stop` | | hard stop: ends a wizard move at once (and stops the mount) |
-| `wizard.motorTestResult` | | `{running, done, axis, stopReason ("" or stopped/limit/runaway/encoder/timeout), encDelta, steps, expected, moved, directionOk?, ratio?}` |
+| `wizard.motorTestResult` | | `{running, done, axis, sensor (false: nothing measured the move, no moved/directionOk/ratio), stopReason ("" or stopped/limit/runaway/encoder/timeout), encDelta, steps, expected, moved, directionOk?, ratio?}` |
 | `wizard.range` | `action`? `start` / `stop` / (status) | range capture while the user moves the tube by hand to its ends: `{active, have, altMin, altMax, azSpan, alt}` (degrees; `alt` = now) |
 | `wizard.rangeApply` | `margin`? (fraction of the range, default 0.05) | altitude limits = captured ends moved inward by the margin; sets `axes[1].rangeMeasured` |
 | `wizard.setLimit` | `which`: `min`/`max` | sets the altitude limit to the current position |
@@ -155,7 +158,7 @@ Keys: 1-12 characters `a-z 0-9 _`. Used by the web app: `lists` (observing lists
  "mount":{"state":"tracking","tracking":true,"aligned":true,"parked":false,"slewing":false,"speed":2,
    "rate":"sidereal","guiding":false,
    "ra":250.5,"dec":36.4,"raJ":250.4,"decJ":36.46,"az":80.1,"alt":55.3,"lst":258.0,
-   "axes":[{"enc":80.1,"err":1.2,"rate":0.003,"ok":true,"free":false,"userFree":false,"slip":false,"limit":false},{...}],
+   "axes":[{"enc":80.1,"err":1.2,"rate":0.003,"ok":true,"sensor":true,"known":true,"free":false,"userFree":false,"slip":false,"limit":false},{...}],
    "target":{"name":"M13","ra":..,"dec":..,"raJ":..,"decJ":..,"az":..,"alt":..,"dAz":-1.2,"dAlt":0.4,
              "dist":1.27,"inField":false,"reachable":true} | null},
  "align":{"aligned":true,"points":2,"rms":1.3,"sameSpot":true,"calibrated":false},
@@ -166,7 +169,7 @@ Keys: 1-12 characters `a-z 0-9 _`. Used by the web app: `lists` (observing lists
  "field":0.43,
  "test":{"running":false,"done":true,"axis":0},
  "alerts":[{"code":"SLIP_AZ","text":"Azimuth drive is slipping or loose...","level":1}],
- "sys":{"up":1234,"fw":"0.1.0","ota":false}}
+ "sys":{"up":1234,"fw":"0.1.1","ota":false}}
 ```
 
 - `mount.state`: `idle`, `slewing`, `tracking`, `jogging`, `parking`, `parked`.
@@ -218,8 +221,8 @@ identified automatically, 11.5 % user pick, 0 % confidently wrong (the plain `'s
 
 ```json
 {"site":{"lat":44.43,"lon":26.1,"elev":80,"name":"Bucharest","tz":120},
- "axes":[{"motorSteps":200,"microsteps":32,"ratio":44.4,"motorReverse":false,"encReverse":false,"encZero":0,
-          "runMa":500,"holdMa":250,"slewMa":700,"maxSpeed":5,"accel":2,"limits":false,"limitMin":-5,"limitMax":90,
+ "axes":[{"motorSteps":200,"microsteps":32,"ratio":44.4,"motorReverse":false,"encoder":true,"encReverse":false,"encZero":0,
+          "runMa":800,"holdMa":400,"slewMa":1200,"maxSpeed":10,"accel":4,"limits":false,"limitMin":-5,"limitMax":90,
           "switchEnabled":false,"switchEngagedLow":true,"harmCos":[],"harmSin":[],"stepsPerDeg":789.33},{...alt...}],
  "drivers":{"rsense":0.11,"stealthChop":false},
  "mount":{"parkAlt":89,"parkKeepAz":true,"parkAz":0,"horizonAlt":0,"guideRate":0.5,"jog":[4,16,240,0]},

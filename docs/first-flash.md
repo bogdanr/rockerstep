@@ -59,7 +59,7 @@ look at More → Settings → Diagnostics, which also has the log.
 1. **USB power only, nothing connected.** The hotspot appears and the page loads. Diagnostics shows
    the firmware version and "reset: power-on". One minute after start, the log shows the loop
    timings: the motion loop average should be well under 1000 µs.
-2. **Angle sensors** (USB power is enough). Diagnostics shows both as "ok" with no CRC errors. Turn
+2. **Angle sensors**, if fitted (USB power is enough). Diagnostics shows both as "ok" with no CRC errors. Turn
    each magnet by hand and watch the angle follow. "Weak magnet" must not show.
 3. **Sensors.** In More → Settings → Sensors: air temperature and humidity are plausible (the
    AM2302 needs about 2 s after power-up); the mirror temperature is near room temperature with

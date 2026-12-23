@@ -2,6 +2,9 @@
 //
 // The estimate is motor steps / K + offset, where the offset slowly follows the encoder. Motion between
 // encoder samples is therefore as smooth as the stepper, and the encoder removes drift over seconds.
+//
+// Without an encoder (AxisConfig::sensor = false) the estimate is the step count alone, relative to the
+// position given by setPosition(). Pushes and slips cannot be seen then.
 #pragma once
 #include <cstdint>
 
@@ -12,6 +15,8 @@ namespace dob::motion {
 struct AxisConfig {
   double stepsPerRad = 789.33 / kDeg;  // motor steps per radian of axis (> 0)
   bool motorReverse = false;           // positive steps move the axis negative
+  bool sensor = true;                  // an encoder is fitted; false = count motor steps
+  bool needsHome = false;              // without a sensor: the angle means nothing until setPosition()
   double maxRate = 5.0 * kDeg;         // rad/s
   double accel = 2.0 * kDeg;           // rad/s^2
   double trackGain = 1.0;              // 1/s, position correction gain near the target
@@ -46,7 +51,9 @@ struct AxisStatus {
   double target = 0;     // Track: target now (rad)
   int64_t steps = 0;
   AxisMode mode = AxisMode::Idle;
-  bool encOk = false;
+  bool encOk = false;    // the angle is live: the encoder answers, or steps are counted (no sensor)
+  bool sensor = true;    // as configured
+  bool homed = true;     // false: no sensor, and nobody has said yet where the axis stands
   bool still = true;     // no motion for 1.5 s
   bool atLimit = false;
   bool slipped = false;  // last Free entry was a slip (drive not gripping), not a push
@@ -56,11 +63,15 @@ struct AxisStatus {
 
 class AxisController {
  public:
-  void configure(const AxisConfig& c) { cfg_ = c; }
+  // Keeps the current angle when the step scale or direction changes.
+  void configure(const AxisConfig& c);
   const AxisConfig& config() const { return cfg_; }
 
   // Resets the estimator to the encoder (e.g. at start-up or after a long gap).
   void reset(double encAngle, int64_t steps, int64_t nowUs);
+
+  // Without a sensor: the axis stands at `angle` now (known = true), or its position is lost.
+  void setPosition(double angle, bool known);
 
   // One control step. Returns the step rate to command (steps/s, signed).
   double tick(int64_t nowUs, double encAngle, bool encOk, int64_t steps, const AxisRef& ref);
@@ -73,6 +84,9 @@ class AxisController {
     return cfg_.motorReverse ? -a : a;
   }
   double limitRate(double v, double est) const;
+  // The limits mean nothing while the position is unknown.
+  double limitMin() const { return st_.homed ? cfg_.limitMin : -1e9; }
+  double limitMax() const { return st_.homed ? cfg_.limitMax : 1e9; }
 
   AxisConfig cfg_;
   AxisStatus st_;

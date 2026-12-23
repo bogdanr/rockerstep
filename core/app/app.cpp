@@ -36,6 +36,8 @@ motion::MountConfig App::mountConfigFrom(const Settings& s) const {
     x.maxRate = a.maxSpeed * kDeg;
     x.accel = a.accel * kDeg;
     x.wrap = (i == 0);
+    x.sensor = a.encoder;
+    x.needsHome = (i == 1);  // azimuth has no natural zero: the alignment finds it
     if (a.limits) {
       x.limitMin = a.limitMin * kDeg;
       x.limitMax = a.limitMax * kDeg;
@@ -110,11 +112,18 @@ void App::saveSettingsLocked() {
 bool App::applySettingsPatch(const json::Value& patch, std::string& warnings) {
   WifiConfig wifi;
   bool wifiChanged = false;
+  bool lost[2] = {false, false}, sensorChanged = false;
   {
     std::lock_guard<std::mutex> lk(settingsMu_);
     Settings before = settings_;
     if (!applyJson(settings_, patch, warnings)) return false;
     applySettingsLocked();
+    for (int i = 0; i < 2; i++) {
+      const AxisSettings &a = settings_.axis[i], &b = before.axis[i];
+      if (a.encoder != b.encoder) sensorChanged = true;
+      // Steps counted with another scale or direction say nothing about where the axis is.
+      if (!a.encoder && (a.stepsPerDeg() != b.stepsPerDeg() || a.motorReverse != b.motorReverse)) lost[i] = true;
+    }
     markSettingsDirty();
     auto netKey = [](const Settings& s) {
       std::string k = s.apSsid + "|" + s.apPass + "|" + std::to_string(s.apChannel) + "|" + (s.apAlways ? "1" : "0") +
@@ -133,6 +142,12 @@ bool App::applySettingsPatch(const json::Value& patch, std::string& warnings) {
     }
   }
   if (wifiChanged) hal_.wifiApply(wifi);
+  for (int i = 0; i < 2; i++)
+    if (lost[i]) mount_.losePosition(i);
+  if (sensorChanged) {  // the axis angles changed meaning
+    mount_.stop();
+    alignment_.clearSession();
+  }
   return true;
 }
 
@@ -204,6 +219,13 @@ void App::motionTick() {
   }
   double rates[2];
   mount_.motionTick(now, enc, ok, steps, rates);
+  // Without a sensor the wizard's motor moves run on the step count.
+  for (int i = 0; i < 2; i++) {
+    motion::AxisStatus a = mount_.axisStatus(i);
+    if (a.sensor) continue;
+    enc[i] = a.est;
+    ok[i] = true;
+  }
 
   if (rangeActive_.load(std::memory_order_acquire)) {
     std::lock_guard<std::mutex> lk(rangeMu_);
@@ -440,9 +462,13 @@ void App::persistTick(int64_t now) {
 
 void App::auxTick() {
   int64_t now = hal_.monoUs();
+  if (mount_.takePositionLost()) alignment_.clearSession();
   motion::MountSnapshot snap = mount_.snapshot();
   writeDrivers(now, false);
-  hal_.motorsEnable(driversConfigured_ && (snap.state != motion::MountState::Parked || motorTestActive_.load()));
+  // Parked motors rest, except where steps are counted: a motor without current may settle a few steps away.
+  const bool counting = !snap.axes[0].sensor || !snap.axes[1].sensor;
+  hal_.motorsEnable(driversConfigured_ &&
+                    (snap.state != motion::MountState::Parked || counting || motorTestActive_.load()));
   sensorsTick(now);
   switchesTick();
   ledsTick(now, snap);
@@ -684,6 +710,7 @@ json::Value App::diagnostics() {
   for (int i = 0; i < 2; i++) {
     json::Value e = json::Value::object();
     e.set("ok", enc_[i].ok());
+    e.set("fitted", mount_.axisStatus(i).sensor);
     e.set("raw", enc_[i].rawAngle() / kDeg);
     e.set("angle", enc_[i].angle() / kDeg);
     e.set("reads", static_cast<double>(enc_[i].reads()));
@@ -755,20 +782,25 @@ json::Value App::diagnostics() {
 }
 
 RpcResult App::startMotorTest(int axis, double deg, double speed, int clientId, int64_t now) {
-  if (!enc_[axis].ok()) return RpcResult::err("NO_ENCODER", motion::errText(motion::Err::NoEncoder));
+  const motion::AxisStatus as = mount_.axisStatus(axis);
+  if (as.sensor && !enc_[axis].ok()) return RpcResult::err("NO_ENCODER", motion::errText(motion::Err::NoEncoder));
+  if (!as.homed) return RpcResult::err("NO_LEVEL", motion::errText(motion::Err::NoLevel));
   if (motorTestActive_.load()) return RpcResult::err("BUSY", "A motor is still moving. Wait for it, or press Stop.");
   Settings s = settings();
   const AxisSettings& ax = s.axis[axis];
-  double pos = enc_[axis].angle();
+  double pos = as.sensor ? enc_[axis].angle() : as.est;
   MotorTest t;
+  t.sensor = as.sensor;
   if (axis == 1) {
     // The tube must never be driven into the ground board or past the zenith: altitude moves need the
     // measured safe range, may not end outside it, and stop at once if the encoder leaves it (also when
-    // the motor turns the wrong way round).
-    if (!ax.limits || !ax.rangeMeasured) return RpcResult::err("NO_LIMITS", "Measure the safe altitude range first.");
+    // the motor turns the wrong way round). Without a sensor the range is the one in the settings, counted
+    // from where the tube was set level.
+    if (!ax.limits || (as.sensor && !ax.rangeMeasured)) return RpcResult::err("NO_LIMITS", "Measure the safe altitude range first.");
     double lo = ax.limitMin * kDeg, hi = ax.limitMax * kDeg;
     if (pos < lo || pos > hi)
-      return RpcResult::err("OUT_OF_LIMITS", "Move the tube by hand into the safe range first.");
+      return RpcResult::err("OUT_OF_LIMITS", as.sensor ? "Move the tube by hand into the safe range first."
+                                                       : "The tube is outside the safe range. Level it by hand and set level again.");
     double end = pos + deg * kDeg;
     if (end < lo || end > hi)
       return RpcResult::err("OUT_OF_LIMITS",

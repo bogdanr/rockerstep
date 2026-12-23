@@ -632,7 +632,7 @@ TEST("net: server: WebSocket hello, state stream, RPC, ping, deadman on close") 
   CHECK(hasAll(got, {"101 Switching Protocols", "Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo="}));
   std::string frames = got.substr(got.find("\r\n\r\n") + 4);
   auto f = wsFrames(frames);
-  CHECK(f.size() >= 2 && f[0] == "{\"t\":\"hello\",\"fw\":\"0.1.0\",\"sim\":true}");
+  CHECK(f.size() >= 2 && f[0] == "{\"t\":\"hello\",\"fw\":\"0.1.1\",\"sim\":true}");
   // About ten state messages per second.
   std::string more;
   g.pump(*c, more, [](const std::string&) { return false; }, 100);  // 1 s
@@ -751,7 +751,7 @@ TEST("net: server: maxClients closes idle keep-alive connections first, then ref
   CHECK(g.srv->clientCount() == 3);
   std::string gb2;
   b.send(":GVN#");
-  CHECK(g.pump(b, gb2, [](const std::string& s) { return s == "0.1.0#"; }));  // the others still work
+  CHECK(g.pump(b, gb2, [](const std::string& s) { return s == "0.1.1#"; }));  // the others still work
 }
 
 TEST("net: server: a client that never reads does not block the others") {

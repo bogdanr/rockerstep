@@ -67,6 +67,8 @@ std::string App::stateJson() {
     w.kv("err", a.err / kArcsec, 1);
     w.kv("rate", a.rateCmd / kDeg, 4);
     w.kvBool("ok", a.encOk);
+    w.kvBool("sensor", a.sensor);
+    w.kvBool("known", a.homed);
     w.kvBool("free", s.axisFree[i]);
     w.kvBool("userFree", s.axisFreeUser[i]);
     w.kvBool("slip", s.axisSlipLatched[i]);

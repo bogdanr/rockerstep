@@ -5,6 +5,8 @@
 
 namespace dob::app {
 
+bool Alignment::azSensor() const { return mount_.config().axis[0].sensor; }
+
 namespace {
 json::Value matJson(const Mat3& m) {
   json::Value a = json::Value::array();
@@ -68,12 +70,14 @@ void Alignment::refitLocked() {
   for (const auto& p : session_)
     if (p.enabled) n++;
   bool fitted = false;
-  if (mech_.isZero() && n >= 3) {
-    // No sky calibration yet: let 3+ stars also find the altitude zero (and collimation with 4+).
+  const bool altSensor = mount_.config().axis[1].sensor;
+  if ((mech_.isZero() || !altSensor) && n >= 3) {
+    // No sky calibration yet: let 3+ stars also find the altitude zero (and collimation with 4+). Without an
+    // altitude sensor the zero is set by hand every night, so it is fitted even on top of a calibration.
     model::PointingModel trial = pm;
-    trial.mech = model::MechTerms{};
+    trial.mech = mech_;
     uint32_t mask = 1u << model::MechTerms::kIE;
-    if (n >= 4) mask |= 1u << model::MechTerms::kCA;
+    if (mech_.isZero() && n >= 4) mask |= 1u << model::MechTerms::kCA;
     std::vector<model::AlignPoint> pts = session_;
     model::CalibrationResult res = model::fitCalibration(mount_.site(), trial, pts, mask);
     if (res.ok) {
@@ -89,9 +93,12 @@ void Alignment::refitLocked() {
     model::fitRotation(mount_.site(), pm, session_);
   }
   // "Same spot" keeps the least-squares fit; it is the best guess for the whole sky next time.
-  savedR_ = pm.R;
-  savedMech_ = pm.mech;
-  haveSavedR_ = true;
+  // Without an azimuth sensor the azimuth starts from zero at every power-on, so there is nothing to keep.
+  if (azSensor()) {
+    savedR_ = pm.R;
+    savedMech_ = pm.mech;
+    haveSavedR_ = true;
+  }
   // On top of the fit, a local correction makes the model exact at the newest point (the last sync) and
   // fades out within 30 degrees: the object just centred reads back exactly (planetarium apps, plate
   // solvers) and GoTos near it land in the middle of the field, while the rest of the sky keeps the
@@ -128,7 +135,7 @@ motion::Err Alignment::addPoint(int captureId, int64_t utcNow, double raJ, doubl
     p.tAz = it->tAz;
     p.tAlt = it->tAlt;
   } else {
-    if (!mount_.currentEncoder(p.tAz, p.tAlt)) return motion::Err::NoEncoder;
+    if (!mount_.currentEncoder(p.tAz, p.tAlt)) return mount_.positionError();
     p.unixUs = utcNow;
   }
   p.raJ = wrap2Pi(raJ);
@@ -170,17 +177,18 @@ void Alignment::clearSession() {
   pm.rms = 0;
   pm.haveSync = false;
   pm.mech = mech_;
+  if (!azSensor()) pm.R = Mat3{};  // an old tilt has no direction without an azimuth zero
   mount_.setModel(pm);
 }
 
 bool Alignment::hasSavedSpot() const {
   std::lock_guard<std::mutex> lk(mu_);
-  return haveSavedR_;
+  return haveSavedR_ && azSensor();
 }
 
 bool Alignment::sameSpot() {
   std::lock_guard<std::mutex> lk(mu_);
-  if (!haveSavedR_) return false;
+  if (!haveSavedR_ || !azSensor()) return false;
   session_.clear();
   model::PointingModel pm = mount_.pointingModel();
   pm.R = savedR_;
@@ -196,7 +204,7 @@ bool Alignment::sameSpot() {
 motion::Err Alignment::calibAdd(int64_t utcNow, double raJ, double decJ, double pmra, double pmdec,
                                 const std::string& name, int* newId) {
   model::AlignPoint p;
-  if (!mount_.currentEncoder(p.tAz, p.tAlt)) return motion::Err::NoEncoder;
+  if (!mount_.currentEncoder(p.tAz, p.tAlt)) return mount_.positionError();
   p.unixUs = utcNow;
   p.raJ = wrap2Pi(raJ);
   p.decJ = decJ;
@@ -242,8 +250,10 @@ model::CalibrationResult Alignment::calibFit(bool apply) {
     if (apply) {
       mech_ = pm.mech;
       mount_.setModel(pm);
-      savedR_ = pm.R;
-      haveSavedR_ = true;
+      if (azSensor()) {
+        savedR_ = pm.R;
+        haveSavedR_ = true;
+      }
       if (!session_.empty()) model::computeResiduals(mount_.site(), pm, session_);
     }
     dirty_ = true;
@@ -287,7 +297,7 @@ json::Value Alignment::statusJson() const {
   r.set("aligned", pm.aligned);
   r.set("points", static_cast<int>(session_.size()));
   r.set("rms", pm.rms / kArcmin);
-  r.set("sameSpotAvailable", haveSavedR_);
+  r.set("sameSpotAvailable", haveSavedR_ && azSensor());
   r.set("list", pointsJson(session_));
   json::Value mech = json::Value::object();
   for (int i = 0; i < model::MechTerms::kCount; i++) mech.set(model::MechTerms::name(i), pm.mech.v[i] / kArcmin);
@@ -357,7 +367,7 @@ void Alignment::loadJson(const json::Value& j) {
   }
   model::PointingModel pm = mount_.pointingModel();
   pm.mech = mech_;
-  if (haveSavedR_) pm.R = savedR_;  // a good starting tilt for a 1-star alignment
+  if (haveSavedR_ && azSensor()) pm.R = savedR_;  // a good starting tilt for a 1-star alignment
   pm.aligned = false;
   pm.haveSync = false;
   mount_.setModel(pm);

@@ -64,7 +64,7 @@ export function ObjectCard({ objKey }) {
   const tick = useTick(5000);
   const live = useStore((s) => {
     const mt = s.st?.mount;
-    return { aligned: !!mt?.aligned, az: mt?.az, alt: mt?.alt, target: mt?.target, state: mt?.state, slewing: mt?.slewing, conn: s.conn.status };
+    return { aligned: !!mt?.aligned, az: mt?.az, alt: mt?.alt, target: mt?.target, state: mt?.state, slewing: mt?.slewing, conn: s.conn.status, counting: !!mt?.axes?.some((a) => a.sensor === false) };
   });
   const { inList, seenAt } = useStore((s) => ({
     inList: !!s.user.lists?.lists?.[0]?.items?.includes(objKey),
@@ -125,7 +125,7 @@ export function ObjectCard({ objKey }) {
     else if (!live.aligned && !offline) primary = html`<button class="btn primary big go" onClick=${() => { close(); setTimeout(() => go(['align']), 60); }}>Align first, then Go</button>`;
     else primary = html`<${Action} cls="primary big go" disabled=${offline} onClick=${doGo}>Go to ${obj.title}</${Action}>`;
   }
-  const canGuide = !isSun && up && !sunWarn;
+  const canGuide = !isSun && up && !sunWarn && !live.counting; // pushing by hand needs the angle sensors
   const facts = [
     obj.mag != null && [fmtMag(obj.mag).replace('mag ', ''), 'magnitude'],
     obj.size ? [obj.kind === 'planet' || obj.kind === 'moon' || obj.kind === 'sun' ? fmtSize(obj.size) : fmtSize(obj.size, obj.sizeMin), 'size'] : null,

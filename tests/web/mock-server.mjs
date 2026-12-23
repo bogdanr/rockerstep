@@ -38,7 +38,7 @@ const log = (...a) => QUIET || console.log(new Date(now()).toISOString().slice(1
 // ---------------------------------------------------------------- settings (docs/api.md section 7)
 function defaults() {
   const axis = (i) => ({
-    motorSteps: 200, microsteps: 32, ratio: 44.4, motorReverse: false, encReverse: false, encZero: 0,
+    motorSteps: 200, microsteps: 32, ratio: 44.4, motorReverse: false, encoder: true, encReverse: false, encZero: 0,
     runMa: 500, holdMa: 250, slewMa: 700, maxSpeed: 5, accel: 2, limits: i === 1, rangeMeasured: false, limitMin: -5, limitMax: 90,
     switchEnabled: false, switchEngagedLow: true, harmCos: [], harmSin: [], stepsPerDeg: 789.33,
   });
@@ -57,6 +57,8 @@ function defaults() {
   };
 }
 let settings = defaults();
+// Joins the first saved network at once, like the simulator.
+const home = () => (settings.wifi.sta.length ? { staConnected: true, staSsid: settings.wifi.sta[0].ssid, staIp: '192.168.0.57', staRssi: -58 } : { staConnected: false, staSsid: '', staIp: '', staRssi: 0 });
 if (flag('fresh')) settings.wifi = { ...settings.wifi, apPass: '', sta: [] };
 const users = new Map(); // user.* store
 if (!flag('fresh')) {
@@ -367,7 +369,7 @@ function stateMsg() {
   };
 }
 const r1 = (x) => Math.round(x * 10) / 10;
-const FW = { version: '0.1.0', build: '2026-12-08 mock' };
+const FW = { version: '0.1.1', build: '2026-12-08 mock' };
 
 // ---------------------------------------------------------------- RPC
 class RpcError extends Error {
@@ -672,7 +674,7 @@ function rpc(m, a, client) {
     case 'power.calibrate': E.volts = a.volts; return {};
     case 'leds.radar': M.radar = !!a.on; return {};
     case 'leds.test': M.ledTestUntil = now() + (a.seconds || 10) * 1000; return {};
-    case 'wifi.status': return { mode: 'ap+sta', apOn: true, apSsid: settings.wifi.apSsid, apIp: '192.168.4.1', apClients: 1, staConnected: true, staSsid: 'Home', staIp: '192.168.0.57', staRssi: -58 };
+    case 'wifi.status': return { mode: 'ap+sta', apOn: true, apSsid: settings.wifi.apSsid, apIp: '192.168.4.1', apClients: 1, ...home() };
     case 'wifi.scan': {
       // Background scan like the firmware: start one (default), results ~1.5 s later; replies at once.
       const t = Date.now();
@@ -691,7 +693,7 @@ function rpc(m, a, client) {
       drivers: [0, 1].map((i) => ({ address: [1, 3][i], runMa: settings.axes[i].runMa, holdMa: settings.axes[i].holdMa, slewMa: settings.axes[i].slewMa, vsense: true, microsteps: settings.axes[i].microsteps, stepsPerDeg: settings.axes[i].stepsPerDeg })),
       driversConfigured: true, sensors: { mirrorC: E.mirror, mirrorRawC: E.mirror, airC: E.air, rh: E.rh, airError: '', batteryV: E.volts },
       sys: { fw: FW.version, build: FW.build, idf: 'mock', chip: 'mock', reset: 'power-on', heapFree: 123456, heapMin: 100000, heapLargest: 60000, uptime: process.uptime(), simulator: true, partition: 'ota_0', otaPendingVerify: false },
-      net: { mode: 'ap+sta', apSsid: settings.wifi.apSsid, apIp: '192.168.4.1', apClients: 1, staConnected: true, staSsid: 'Home', staIp: '192.168.0.57', staRssi: -58 },
+      net: { mode: 'ap+sta', apSsid: settings.wifi.apSsid, apIp: '192.168.4.1', apClients: 1, ...home() },
     };
     case 'diag.log': return logLines.join('\n');
     case 'user.get': need(/^[a-z0-9_]{1,12}$/.test(a.key || ''), 'BAD_PARAM', 'key: 1-12 characters a-z, 0-9, _'); return users.has(a.key) ? users.get(a.key) : null;

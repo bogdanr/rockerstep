@@ -114,7 +114,7 @@ export function StatusSheet() {
   const mt = st.mount || {}, env = st.env || {}, pw = st.power || {}, al = st.align || {};
   const ep = eyepieceOf(store);
   // Drives: only when they are not simply engaged.
-  const axis = (a, name) => a && (a.slip ? [name, 'slipped: tap Drives on in the Scope panel'] : a.userFree ? [name, 'free: push by hand'] : a.free ? [name, 'free'] : !a.ok ? [name, 'angle sensor not answering'] : null);
+  const axis = (a, name) => a && (a.slip ? [name, 'slipped: tap Drives on in the Scope panel'] : a.userFree ? [name, 'free: push by hand'] : a.free ? [name, 'free'] : !a.ok ? [name, 'angle sensor not answering'] : a.known === false ? [name, 'position unknown: set the tube level (Align)'] : null);
   const pct = (x) => `${Math.round(x * 100)}%`;
   return html`<${Sheet} onClose=${() => closeOverlay('status')} label="Status">
     <div class="sheet-head"><h2 class="grow">Telescope</h2>

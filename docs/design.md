@@ -109,6 +109,10 @@ Ports: HTTP 80 (sim 8080), Alpaca 11111 + UDP discovery 32227, LX200 / Basic Enc
   4 s time constant (0.2 s after a jump). Velocity command = target rate + smooth square-root law on the
   error (no overshoot), clamped to max speed and acceleration. Slip / hand push: encoder motion that the
   motor didn't command -> axis goes FREE (motor stops), resumes from the new position when still.
+- **Without angle sensors** (`axes[i].encoder` false): the estimate is the step count alone. Altitude counts
+  from the level tube, azimuth from anywhere (the alignment finds it). Freeing a drive or changing the step
+  scale loses the position and the alignment; parked motors keep their holding current. The altitude zero is
+  refitted from three stars on, even on top of a sky calibration, because it is set by hand every night.
 - **Sky pipeline:** J2000 -> apparent (precession IAU 2006, nutation main terms, aberration) -> hour
   angle -> alt/az -> refraction (site temperature/pressure) -> mount frame via rotation R -> mechanical
   terms -> encoder angles. Inverse by fixed-point iteration.

@@ -77,7 +77,7 @@ function Welcome({ i }) {
   return html`<div class="fields">
     <h1>Set up the telescope</h1>
     <p class="lead">About ten minutes, in daylight, with the telescope assembled and the battery connected.</p>
-    <p class="soft">You pick your location, move the telescope by hand to check the angle sensors and measure the safe range, and let each motor make a few short moves.</p>
+    <p class="soft">You pick your location, set the safe range of the tube, and let each motor make a few short moves.</p>
     <p class="small muted">Every step can be skipped and done later from Settings → Setup wizard.</p>
     <${Foot} i=${i} nextLabel="Start" skip=${false} />
   </div>`;
@@ -93,32 +93,106 @@ function Location({ i }) {
   </div>`;
 }
 
+// Shows the connection as it is: already on a network, joining one, or none yet.
 function Wifi({ i }) {
+  const [st, setSt] = useState(null);
+  const [other, setOther] = useState(false);
+  const [join, setJoin] = useState(null); // {ssid, since}
   const [scan, setScan] = useState(null);
   const [ssid, setSsid] = useState('');
   const [pass, setPass] = useState('');
-  const sta = useStore((s) => s.settings?.wifi?.sta || []);
+  const w = useStore((s) => s.settings?.wifi);
+  const sta = w?.sta || [];
+  usePoll(async (alive) => {
+    const x = await call('wifi.status');
+    if (alive()) setSt(x);
+  }, 1500);
+  const on = st?.staConnected ? st.staSsid : null;
+  const late = join && Date.now() - join.since > 30000;
+  const joining = join && !late && on !== join.ssid;
+  const save = async () => {
+    await saveSettings({ wifi: { sta: [...sta.filter((n) => n.ssid !== ssid), { ssid, pass }].slice(-3) } });
+    setJoin({ ssid, since: Date.now() });
+    setOther(false);
+    setPass('');
+  };
+  const form = st && !joining && (!on || other);
   return html`<div class="fields">
     <h1>Home WiFi (optional)</h1>
-    <p class="lead">At home the telescope can join your WiFi, so you can use it from the house and it gets the time from the internet. In the field it makes its own WiFi.</p>
-    ${sta.length > 0 && html`<p class="soft">Saved: ${sta.map((n) => n.ssid).join(', ')}</p>`}
-    <${Action} busyText="Scanning…" onClick=${async () => setScan(await scanWifi(setScan))}>Look for networks</${Action}>
-    ${scan && (scan.length
-      ? html`<div class="chips" style="flex-wrap:wrap">${scan.map((n) => html`<button class="chip" aria-pressed=${String(ssid === n.ssid)} onClick=${() => setSsid(n.ssid)}>${n.ssid}</button>`)}</div>`
-      : html`<p class="small muted">No networks found. Type the name below, or try again closer to the router.</p>`)}
-    <${Field} type="text" label="Network name" value=${ssid} onCommit=${setSsid} />
-    <${Field} type="password" label="Password" value=${pass} onCommit=${setPass} autocomplete="new-password" />
-    <${Action} disabled=${!ssid} onClick=${async () => { await saveSettings({ wifi: { sta: [...sta.filter((n) => n.ssid !== ssid), { ssid, pass }].slice(-3) } }); toast('Home WiFi saved'); }}>Save this network</${Action}>
-    <${Foot} i=${i} />
+    ${on && !joining
+      ? html`<p class="lead" role="status">Connected to <b>${on}</b>.</p>
+        <p class="soft">At home, open <b>http://${w?.hostname || 'rockerstep'}.local</b> or <b>http://${st.staIp}</b>. In the field the telescope makes its own WiFi, “${st.apSsid}”.</p>
+        ${join && on !== join.ssid && html`<p class="soft">${join.ssid} is saved too. The telescope uses the strongest network it knows.</p>`}`
+      : html`<p class="lead">At home the telescope can join your WiFi, so you can use it from the house and it gets the time from the internet. In the field it makes its own WiFi.</p>`}
+    ${joining && html`<p class="soft" role="status"><b>Joining ${join.ssid}…</b> This page may lose the telescope for a few seconds.</p>`}
+    ${late && !on && html`<p class="f-err" role="alert">Could not join ${join.ssid}. Check the password, or move the telescope closer to the router.</p>`}
+    ${form && !on && !join && sta.length > 0 && html`<p class="soft">Saved, not in range now: ${sta.map((n) => n.ssid).join(', ')}</p>`}
+    ${on && !joining && !other && html`<button class="btn quiet" onClick=${() => setOther(true)}>Use another network</button>`}
+    ${form && html`<div class="fields">
+      <${Action} busyText="Scanning…" onClick=${async () => setScan(await scanWifi(setScan))}>Look for networks</${Action}>
+      ${scan && (scan.length
+        ? html`<div class="chips" style="flex-wrap:wrap">${scan.map((n) => html`<button class="chip" aria-pressed=${String(ssid === n.ssid)} onClick=${() => setSsid(n.ssid)}>${n.ssid}</button>`)}</div>`
+        : html`<p class="small muted">No networks found. Type the name below, or try again closer to the router.</p>`)}
+      <${Field} type="text" label="Network name" value=${ssid} onCommit=${setSsid} />
+      <${Field} type="password" label="Password" value=${pass} onCommit=${setPass} autocomplete="new-password" />
+      <${Action} disabled=${!ssid} onClick=${save}>Join this network</${Action}>
+    </div>`}
+    <${Foot} i=${i} skip=${!on} nextDisabled=${joining} />
+  </div>`;
+}
+
+// One entry of wizard.encoders: is its angle known (measured, or counted from the level tube)?
+const live = (e) => !!e && (e.fitted === false ? e.known : e.ok);
+
+// The level tube is altitude 0. Without an angle sensor this is where the counting starts, every night.
+export function LevelTube({ done, disabled, onDone, sensor = true }) {
+  const set = async () => {
+    await call('wizard.setZero', { axis: 1, angle: 0 });
+    await refreshSettings();
+    onDone && onDone();
+  };
+  return html`<div class="check-row">
+    <div class="check"><span class=${'ck' + (done ? ' ok' : '')}>${done ? '✓' : ''}</span>
+      <div style="flex:1"><b>Level the tube</b>
+        <p class="small soft">${done
+          ? sensor ? 'Level set.' : 'Level set. From now on move the telescope only with its motors.'
+          : 'Lay a bubble level or a phone level app on the tube. Within half a degree is plenty.'}</p></div></div>
+    <${Action} cls=${done ? '' : 'primary'} disabled=${disabled} onClick=${set}>${done ? 'Set level again' : 'Set level'}</${Action}>
   </div>`;
 }
 
 // The altitude reading as the drawing shows it: -100..260, so a tube past straight up stays past it.
-const tubeAlt = (e) => (e && e.ok ? wrap(e.angle - 80) + 80 : NaN);
+const tubeAlt = (e) => (live(e) ? wrap(e.angle - 80) + 80 : NaN);
+
+// With angle sensors, or counting motor steps.
+function Encoders({ i }) {
+  const axes = useStore((x) => x.settings?.axes);
+  if (!axes) return html`<div class="empty">Loading settings…</div>`;
+  const none = !axes[0].encoder && !axes[1].encoder;
+  const choose = (v) => v !== !none && saveSettings({ axes: [{ encoder: v }, { encoder: v }] }).catch((e) => toast(e.message, { error: true }));
+  return html`<div class="fields">
+    <h1>Angle sensors</h1>
+    <${Seg} label="Angle sensors" value=${!none} onChange=${choose} options=${[[true, 'Fitted'], [false, 'Not fitted']]} />
+    ${none ? html`<${Counting} i=${i} />` : html`<${Sensors} i=${i} />`}
+  </div>`;
+}
+
+function Counting({ i }) {
+  const [enc] = useEncoders(300);
+  return html`<div class="fields">
+    <p class="lead">The telescope counts motor steps instead. GoTo and tracking work after the usual two-star alignment.</p>
+    <ul class="checks soft">
+      <li>Every time you switch it on: set the tube level, then align.</li>
+      <li>Move it only with the motors. If you push it by hand it does not notice, and you have to set level and align again.</li>
+    </ul>
+    <${LevelTube} sensor=${false} done=${!!enc && live(enc[1])} disabled=${!enc} />
+    <${Foot} i=${i} />
+  </div>`;
+}
 
 // Angle sensors: the drawing follows the telescope; both directions are checked as the user moves it,
 // then the level tube sets the altitude zero.
-function Encoders({ i }) {
+function Sensors({ i }) {
   const [enc, err] = useEncoders(150);
   const s = useStore((x) => x.settings);
   const start = useRef([null, null]);
@@ -145,18 +219,13 @@ function Encoders({ i }) {
     setAt(setRes, ax, null);
     setAt(setFixed, ax, true);
   };
-  const setZero = async () => {
-    await call('wizard.setZero', { axis: 1, angle: 0 });
-    await refreshSettings();
-    start.current[1] = null;
-    setLevel(true);
-  };
   const names = ['Turn the base clockwise, seen from above', 'Raise the tube'];
   const mark = (state) => html`<span class=${'ck ' + (state === 'ok' ? 'ok' : state === 'reversed' ? 'bad' : '')}>${state === 'ok' ? '✓' : state ? '!' : ''}</span>`;
+  const silent = enc && !enc[0].ok && !enc[1].ok;
   return html`<div class="fields">
-    <h1>Angle sensors</h1>
     <p class="lead">Loosen the tension screws so the telescope moves easily by hand. The drawing follows it.</p>
     ${err && html`<p class="f-err">${err}</p>`}
+    ${silent && html`<p class="soft"><b>No angle sensor answers.</b> Check the cables. If the telescope has none, choose “Not fitted” above.</p>`}
     <${DobView} az=${enc && az0.current != null ? wrap(enc[0].angle - az0.current) : 0} alt=${enc ? tubeAlt(enc[1]) : NaN} />
     <div class="gauge-nums">${[1, 0].map((ax) => html`<div>
       <b>${enc ? (enc[ax].ok ? fmtDeg(enc[ax].angle, 1) : '—') : '…'}</b>
@@ -167,18 +236,37 @@ function Encoders({ i }) {
           <p class="small soft">${res[ax] === 'ok' ? 'Correct.' : res[ax] === 'reversed' ? 'Reversed: the sensor counts the other way.' : fixed[ax] ? 'Direction fixed. Move it again to check.' : 'At least 5°.'}</p></div></div>
       ${res[ax] === 'reversed' && html`<${Action} cls="primary" onClick=${() => flip(ax)}>Fix the direction</${Action}>`}
     </div>`)}
-    <div class="check-row">
-      <div class="check">${mark(level ? 'ok' : null)}
-        <div style="flex:1"><b>Level the tube</b>
-          <p class="small soft">${level ? 'Level set.' : 'Lay a bubble level or a phone level app on the tube. Within half a degree is plenty.'}</p></div></div>
-      <${Action} cls=${level ? '' : 'primary'} disabled=${!enc || !enc[1].ok} onClick=${setZero}>Set level</${Action}>
+    <${LevelTube} done=${level} disabled=${!enc || !enc[1].ok} onDone=${() => { start.current[1] = null; setLevel(true); }} />
+    <${Foot} i=${i} />
+  </div>`;
+}
+
+function Range({ i }) {
+  const ax = useStore((s) => s.settings?.axes?.[1]);
+  if (!ax) return html`<div class="empty">Loading settings…</div>`;
+  return ax.encoder ? html`<${MeasuredRange} i=${i} />` : html`<${TypedRange} i=${i} ax=${ax} />`;
+}
+
+// Without an altitude sensor the range cannot be measured by hand: the user types both ends.
+function TypedRange({ i, ax }) {
+  const set = (patch) => saveSettings(axesPatch(1, { limits: true, ...patch })).catch((e) => toast(e.message, { error: true }));
+  const safe = { min: ax.limitMin, max: ax.limitMax };
+  const now = useStore((s) => s.st?.mount?.axes?.[1]);
+  return html`<div class="fields">
+    <h1>Safe range</h1>
+    <p class="lead">The motors must never drive the tube into the base. Type how far they may tilt it: 0° is level, 90° is straight up.</p>
+    <${DobView} alt=${now?.known ? now.enc : NaN} swept=${safe} safe=${safe} guides=${true} label="The safe range" />
+    <div class="fields two">
+      <${Field} label="Lowest" unit="°" value=${ax.limitMin} min=${-90} max=${Math.min(179, ax.limitMax - 5)} onCommit=${(v) => set({ limitMin: v })} />
+      <${Field} label="Highest" unit="°" value=${ax.limitMax} min=${ax.limitMin + 5} max=${179} onCommit=${(v) => set({ limitMax: v })} />
     </div>
+    <p class="small muted">Stay a few degrees away from the real stops. The angles count from the level you set.</p>
     <${Foot} i=${i} />
   </div>`;
 }
 
 // Safe range: the user moves the tube by hand to both ends; the motors then stay 5 % inside them.
-function Range({ i }) {
+function MeasuredRange({ i }) {
   const ax = useStore((s) => s.settings?.axes?.[1]);
   const [r, setR] = useState(null); // last wizard.range reply
   const [applied, setApplied] = useState(null); // the ends just measured
@@ -240,9 +328,28 @@ const STOP_WORDS = {
   timeout: 'Stopped: the move took too long.',
 };
 
+// Without a sensor only the user can see which way the axis went.
+const WAY = ['clockwise, seen from above', 'up'], BACK = ['anticlockwise, seen from above', 'down'];
+function AskDirection({ axis, r, set }) {
+  const [said, setSaid] = useState(null); // {r, ok}
+  const answer = said?.r === r ? said.ok : null;
+  const reverse = async () => {
+    await saveSettings(axesPatch(axis, { motorReverse: !set.motorReverse }));
+    setSaid({ r, ok: false });
+  };
+  return html`<div class="fields" role="status">
+    ${r.stopReason && html`<p><b>${STOP_WORDS[r.stopReason] || 'Stopped.'}</b></p>`}
+    ${answer === true ? html`<p class="soft">Direction confirmed.</p>`
+      : answer === false ? html`<p class="soft">Motor direction reversed. ${axis === 1 ? 'Set the tube level again, then move it again to check.' : 'Move it again to check.'}</p>`
+      : html`<p class="soft">Did it go <b>${(r.degrees > 0 ? WAY : BACK)[axis]}</b>?</p>
+        <div class="row-btns"><button class="btn" onClick=${() => setSaid({ r, ok: true })}>Yes</button><${Action} onClick=${reverse}>No, reverse it</${Action}></div>`}
+  </div>`;
+}
+
 function MotorResult({ axis, r, best, set }) {
   const [done, setDone] = useState({});
   if (!r && !best) return null;
+  if (r && r.sensor === false) return html`<${AskDirection} axis=${axis} r=${r} set=${set} />`;
   const why = r && r.stopReason ? (r.stopReason === 'limit' && r.directionOk === false ? 'Stopped at the edge of the safe range: the motor turns the wrong way.' : STOP_WORDS[r.stopReason] || 'Stopped.') : '';
   const reverse = async () => {
     await saveSettings(axesPatch(axis, { motorReverse: !set.motorReverse }));
@@ -323,13 +430,15 @@ function Motors({ i }) {
   }, []);
   if (!s) return html`<div class="empty">Loading settings…</div>`;
   const alt = s.axes[1];
-  const altNow = enc && enc[1].ok ? enc[1].angle : null;
-  if (az0.current == null && enc && enc[0].ok) az0.current = enc[0].angle;
-  const measured = !!alt.rangeMeasured && !!alt.limits;
+  const altNow = enc && live(enc[1]) ? enc[1].angle : null;
+  if (az0.current == null && enc && live(enc[0])) az0.current = enc[0].angle;
+  const measured = (!alt.encoder || !!alt.rangeMeasured) && !!alt.limits;
+  const counting = !s.axes[0].encoder || !alt.encoder;
   const safe = measured ? { min: alt.limitMin, max: alt.limitMax } : null;
   const inRange = measured && altNow != null && altNow >= alt.limitMin && altNow <= alt.limitMax;
   const altFits = (deg) => inRange && altNow + deg >= alt.limitMin && altNow + deg <= alt.limitMax;
-  const deg = size === 'full' ? 30 : 10;
+  const small = counting ? 5 : 10; // nothing measures the move: start small
+  const deg = size === 'full' ? 30 : small;
   const move = async (axis, degrees) => {
     setAt(setErrs, axis, null);
     try {
@@ -354,20 +463,22 @@ function Motors({ i }) {
   </div>`;
   return html`<div class="fields">
     <h1>Motors</h1>
-    <p class="lead">Each motor makes a short move while the angle sensor measures it: that checks its direction and measures the gear ratio.</p>
+    <p class="lead">${counting ? 'Each motor makes a short move, and you check that the telescope goes the right way.' : 'Each motor makes a short move while the angle sensor measures it: that checks its direction and measures the gear ratio.'}</p>
     ${!ready && html`<div class="fields">
       <h2>Before the motors move</h2>
       <ul class="checks soft">
         <li>The tension screws are tight, so the motors can turn the telescope.</li>
         <li>Hands, cables and the shroud are clear of the moving parts.</li>
+        ${counting && html`<li>The tube has room to move 5° both ways. If something goes wrong, press STOP.</li>`}
       </ul>
       <${Action} cls="primary" disabled=${offline} onClick=${async () => { await call('mount.drives', { on: true }); setReady(true); }}>Ready to move</${Action}>
     </div>`}
     <${DobView} az=${enc && az0.current != null ? wrap(enc[0].angle - az0.current) : 0} alt=${enc ? tubeAlt(enc[1]) : NaN}
-      swept=${safe && endsOf(safe)} safe=${safe} guides=${false} label="The telescope and its safe range" />
+      swept=${safe && (alt.encoder ? endsOf(safe) : safe)} safe=${safe} guides=${false} label="The telescope and its safe range" />
     ${!measured && html`<p class="soft">Measure the safe range first, so the tube cannot be driven into the base.
       <button class="btn small" onClick=${() => replace(['setup', 'range'])}>Go to Safe range</button></p>`}
-    ${measured && !inRange && altNow != null && html`<p class="soft">The tube is outside the safe range: move it by hand back between the stops.</p>`}
+    ${enc && !alt.encoder && altNow == null && html`<${LevelTube} sensor=${false} />`}
+    ${measured && !inRange && altNow != null && html`<p class="soft">The tube is outside the safe range: ${alt.encoder ? 'move it by hand back between the stops' : 'level it by hand and set level again'}.</p>`}
     <div class="pad-wrap side">
       <div class=${'pad tap small' + (running ? ' active' : '')} role="group" aria-label="Move the telescope">
         ${ARROWS.map(([n, axis, dir, name]) => html`<button class=${`arrow a-${n}` + (running && moving.axis === axis && Math.sign(moving.degrees) === dir ? ' on' : '')}
@@ -376,7 +487,7 @@ function Motors({ i }) {
         <${StopHub} live=${running} onStop=${stop} />
       </div>
       <${Seg} cls="v" label="Each tap moves" value=${size} onChange=${setSize}
-        options=${[['half', html`<b>10°</b><small>half speed</small>`], ['full', html`<b>30°</b><small>full speed</small>`]]} />
+        options=${[['half', html`<b>${small}°</b><small>half speed</small>`], ['full', html`<b>30°</b><small>full speed</small>`]]} />
     </div>
     ${section(1, 'Altitude motor')}
     ${section(0, 'Azimuth motor')}
@@ -386,13 +497,14 @@ function Motors({ i }) {
 
 function Done({ i }) {
   const w = useStore((s) => s.settings?.wifi);
+  const counting = useStore((s) => s.settings?.axes?.some((a) => !a.encoder));
   const finish = async () => {
     await saveSettings({ setupDone: true });
     go(['align']);
   };
   return html`<div class="fields">
     <h1>Setup done</h1>
-    <p class="lead">Next, at night: align on two bright stars (about two minutes), then pick something from Tonight.</p>
+    <p class="lead">Next, at night: ${counting ? 'set the tube level, ' : ''}align on two bright stars (about two minutes), then pick something from Tonight.</p>
     <p class="soft">Once, on a clear night, also do the sky calibration (More → Sky calibration): it makes GoTo precise to a few arcminutes.</p>
     ${w && html`<p class="soft">In the field, connect to the telescope’s WiFi “${w.apSsid}”${w.apPass ? '' : ' (no password yet)'}; its password can be changed in Settings → WiFi.</p>`}
     <${Action} cls="primary big wide" onClick=${finish}>Finish setup</${Action}>

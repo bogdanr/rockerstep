@@ -95,6 +95,7 @@ const SCREENS = [
   ['diag', '#/more/diag', null, 1500],
   ['about', '#/more/about', null, 600],
   ['wizard-welcome', '#/setup/welcome', null, 600],
+  ['wizard-wifi', '#/setup/wifi', null, 2200],
   ['wizard-encoders', '#/setup/encoders', async (p) => { await p.eval(`dobSim.push(4, 4, 1500)`); }, 1200],
   ['wizard-range', '#/setup/range', async (p) => {
     // Measure a range by hand (the simulator's hand), then apply it.

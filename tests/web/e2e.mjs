@@ -117,7 +117,7 @@ try {
     await clickText('.step-foot button', 'Next');
   });
 
-  await step('wizard: home WiFi scan (optional, skipped)', async () => {
+  await step('wizard: home WiFi: scan, join, and the connection shown', async () => {
     await expectText(/Home WiFi/);
     await clickText('button.btn', 'Look for networks');
     // The scan runs in the background on the telescope: the button stays busy while the app asks
@@ -130,7 +130,16 @@ try {
     const chips = await page.eval(`[...document.querySelectorAll('.chips .chip')].map((c) => c.textContent.trim())`);
     if (chips.length < 2 || new Set(chips).size !== chips.length || chips.includes('')) throw new Error(`network list: ${JSON.stringify(chips)}`);
     if (await page.eval(`document.body.innerText.includes('Scanning…')`)) throw new Error('still busy after the list arrived');
-    await clickText('.step-foot button', 'Skip');
+    await clickText('.chips .chip', 'Neighbour');
+    await clickText('button.btn', 'Join this network');
+    await expectText(/Connected to Neighbour/, 6000);
+    // Opened again while connected: it says so and does not ask to connect.
+    await page.eval(`location.hash = '#/setup/location'`);
+    await expectText(/Where do you observe/);
+    await page.eval(`location.hash = '#/setup/wifi'`);
+    await expectText(/Connected to Neighbour/, 4000);
+    if (await page.eval(`document.body.innerText.includes('Look for networks')`)) throw new Error('asks for a network although connected');
+    await clickText('.step-foot button', 'Next');
   });
 
   await step('wizard: angle sensors: live drawing, both directions, level', async () => {
@@ -390,6 +399,39 @@ try {
     await page.waitFor(connected, 15000);
     await page.waitFor(`dobSim.call('settings.get').then((s) => s.site.name === 'Restored Site')`, 5000);
   });
+
+  if (await page.eval(`dobSim.store.st.mount.axes[1].sensor !== undefined`)) {
+    await step('without angle sensors: wizard, level, motor directions, align page', async () => {
+      await page.eval(`dobSim.call('sim.set', { encPresent: [false, false] })`);
+      await page.eval(`location.hash = '#/setup/encoders'`);
+      await expectText(/No angle sensor answers/, 6000);
+      await clickText('.seg button', 'Not fitted');
+      await expectText(/counts motor steps instead/, 4000);
+      const s = await rpc('settings.get');
+      if (s.axes.some((a) => a.encoder)) throw new Error('sensors still on');
+      await clickText('button.btn', 'Set level');
+      await expectText(/Level set/, 4000);
+      await clickText('.step-foot button', 'Next');
+      await expectText(/Type how far/);
+      await page.eval(`dobSim.saveSettings({ axes: [{}, { limitMin: -8, limitMax: 90 }] })`);
+      await clickText('.step-foot button', 'Next');
+      await clickText('button.btn', 'Ready to move');
+      await page.waitFor(`!document.querySelector('.pad.tap .a-up').disabled`, 4000);
+      await page.eval(`document.querySelector('.pad.tap .a-up').click()`);
+      await expectText(/Did it go up\?/, 15000);
+      const alt = await page.eval(`dobSim.store.st.mount.axes[1].enc`);
+      if (Math.abs(alt - 5) > 0.2) throw new Error(`counted ${alt}° for a 5° move`);
+      await clickIn(0, 'No, reverse it');
+      await expectText(/Motor direction reversed\. Set the tube level again/, 4000);
+      // The count is void now: the altitude waits for the level again.
+      await page.waitFor(`document.querySelector('.pad.tap .a-up').disabled`, 4000);
+      await page.eval(`location.hash = '#/align'`);
+      await expectText(/Level the tube/, 4000);
+      if (!(await page.eval(`[...document.querySelectorAll('.choice')].every((b) => b.disabled)`))) throw new Error('aligning allowed without a level tube');
+      await clickText('button.btn', 'Set level');
+      await page.waitFor(`[...document.querySelectorAll('.choice')].some((b) => !b.disabled)`, 4000);
+    });
+  }
 
   // Expected while the telescope restarts after the restore: the browser logs refused WebSocket
   // connections until it is back.

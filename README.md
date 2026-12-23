@@ -50,7 +50,7 @@ Open <http://localhost:8080>. The setup wizard starts, as it would on a new boar
 |---|---|
 | Controller | FYSETC E4: an ESP32 with four TMC2209 stepper drivers, sold as a 3D-printer board. |
 | Motors | Two NEMA 17 steppers, one per axis, each through a belt or friction reduction of your own design. |
-| Angle sensors | Two MT6835 magnetic encoder boards, one on each axis. |
+| Angle sensors | Two MT6835 magnetic encoder boards, one on each axis. Recommended, not required: see below. |
 | Power | 12–24 V, from a battery or a supply. |
 | Optional | Air and mirror temperature sensors, a mirror fan, a dew heater, an 8×8 LED panel that shows which way to push. |
 
@@ -90,7 +90,9 @@ Then join the WiFi **Rockerstep-XXXX** with your phone (password `telescope`) an
 
 **The sensors are in charge.** The encoders are absolute, so the telescope knows where it points from the moment it is switched on, with no homing. The steppers give smooth motion and the encoders correct it. A slipping belt or a hand on the tube shows up as motion the motor did not command, and the drive stops instead of fighting it.
 
-**Push-to with a radar.** With the drives free, the phone shows how far and which way to push, down to the eyepiece field. An optional 8×8 LED panel on the rocker box shows the same without the phone. It stays dark unless you ask for it.
+**It also runs without the sensors.** Then it counts motor steps, like most GoTo controllers. GoTo and tracking work, but every time you switch it on you set the tube level and align again, and it cannot notice a push or a slipping belt. You can start this way and add the sensors later.
+
+**Push-to with a radar.** With angle sensors and the drives free, the phone shows how far and which way to push, down to the eyepiece field. An optional 8×8 LED panel on the rocker box shows the same without the phone. It stays dark unless you ask for it.
 
 **The sky on board.** 8,920 stars and 13,371 deep-sky objects: all of NGC and IC, with the Messier, Caldwell and Herschel 400 lists, plus the Sun, Moon and planets. Search forgives typos. Tonight's list accounts for altitude, brightness, the Moon, twilight and the trees and roofs of a horizon you record once. Your observing lists and logbook are stored on the telescope.
 

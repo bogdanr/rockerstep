@@ -49,7 +49,8 @@ const GROUPS = {
       ['motorSteps', 'Motor steps per turn', 'pick', { options: [[200, '200 (1.8°)'], [400, '400 (0.9°)']] }],
       ['microsteps', 'Microsteps', 'pick', { options: [[8, '8'], [16, '16'], [32, '32'], [64, '64']] }],
       ['motorReverse', 'Reverse motor direction', 'bool'],
-      ['encReverse', 'Reverse encoder direction', 'bool'],
+      ['encoder', 'Angle sensor fitted', 'bool', { help: 'Off = count motor steps; set the tube level and align every night.' }],
+      ['encReverse', 'Reverse angle sensor direction', 'bool'],
       ['maxSpeed', 'Top speed', 'num', { unit: '°/s', min: 0.1, max: 20 }],
       ['accel', 'Acceleration', 'num', { unit: '°/s²', min: 0.1, max: 20 }],
       ['switchEnabled', 'Drive switch fitted', 'bool', { help: 'A switch that tells when the tension screw is engaged.' }],
@@ -161,9 +162,9 @@ function SafeRange({ ax }) {
   return html`<div class="card">
     <h3>Safe altitude range</h3>
     <${DobView} alt=${altNow} safe=${ax.limits ? { min: ax.limitMin, max: ax.limitMax } : null}
-      swept=${ax.limits ? (ax.rangeMeasured ? endsOf({ min: ax.limitMin, max: ax.limitMax }) : { min: ax.limitMin, max: ax.limitMax }) : null} guides=${true} label="The tube and its safe range" />
-    <p class="small soft">${ax.rangeMeasured ? 'Measured by moving the tube by hand to both ends.' : 'Not measured yet. The setup checks of the altitude motor need it.'}</p>
-    <button class="btn" onClick=${() => go(['setup', 'range'])}>Measure the safe range</button>
+      swept=${ax.limits ? (ax.encoder && ax.rangeMeasured ? endsOf({ min: ax.limitMin, max: ax.limitMax }) : { min: ax.limitMin, max: ax.limitMax }) : null} guides=${true} label="The tube and its safe range" />
+    <p class="small soft">${!ax.encoder ? 'Counted from the level tube: there is no altitude sensor.' : ax.rangeMeasured ? 'Measured by moving the tube by hand to both ends.' : 'Not measured yet. The setup checks of the altitude motor need it.'}</p>
+    ${ax.encoder && html`<button class="btn" onClick=${() => go(['setup', 'range'])}>Measure the safe range</button>`}
   </div>`;
 }
 

@@ -15,11 +15,12 @@ struct AxisSettings {
   int microsteps = 32;
   double ratio = 44.4;         // axis turns per motor turn, measured by the setup wizard
   bool motorReverse = false;
+  bool encoder = true;         // angle sensor fitted; false = count motor steps
   bool encReverse = false;
   double encZero = 0;          // degrees: raw encoder angle where the axis angle is 0
-  double runMa = 500, holdMa = 250, slewMa = 700;
-  double maxSpeed = 5.0;       // deg/s
-  double accel = 2.0;          // deg/s^2
+  double runMa = 800, holdMa = 400, slewMa = 1200;
+  double maxSpeed = 10.0;      // deg/s
+  double accel = 4.0;          // deg/s^2
   bool limits = false;         // altitude: true
   bool rangeMeasured = false;  // limits come from the wizard's range capture (motor moves need it)
   double limitMin = -5, limitMax = 90;  // degrees (encoder frame)

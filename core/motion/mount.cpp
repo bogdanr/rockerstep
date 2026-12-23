@@ -27,6 +27,7 @@ const char* errCode(Err e) {
     case Err::BadParam: return "BAD_PARAM";
     case Err::NoTarget: return "NO_TARGET";
     case Err::NearSun: return "NEAR_SUN";
+    case Err::NoLevel: return "NO_LEVEL";
   }
   return "ERROR";
 }
@@ -39,12 +40,13 @@ const char* errText(Err e) {
     case Err::BelowHorizon: return "That object is below your horizon limit.";
     case Err::OutOfLimits: return "That position is outside the altitude limits of the mount.";
     case Err::Parked: return "The telescope is parked. Unpark it first.";
-    case Err::NoEncoder: return "An axis encoder is not responding.";
+    case Err::NoEncoder: return "An angle sensor is not answering.";
     case Err::DriveFree: return "A drive is disengaged. Tighten it and tap Drives on, or push the scope by hand.";
     case Err::BadParam: return "Invalid value.";
     case Err::NoTarget: return "Not tracking a target.";
     case Err::NearSun:
       return "That is too close to the Sun. Sunlight through the telescope blinds instantly and can start a fire.";
+    case Err::NoLevel: return "Set the tube level first: without an altitude sensor the telescope counts from there.";
   }
   return "Error";
 }
@@ -105,6 +107,12 @@ void Mount::motionTick(int64_t nowUs, const double enc[2], const bool encOk[2], 
     if (v != cfgVersionSeen_[i]) {
       axes_[i].configure(cfgShared_[i].load());
       cfgVersionSeen_[i] = v;
+    }
+    v = presetShared_[i].version();
+    if (v != presetVersionSeen_[i]) {
+      AxisPreset p = presetShared_[i].load();
+      axes_[i].setPosition(p.angle, p.known);
+      presetVersionSeen_[i] = v;
     }
     AxisRef r = refShared_[i].load();
     stepRates[i] = axes_[i].tick(nowUs, enc[i], encOk[i], steps[i], r);
@@ -198,9 +206,14 @@ void Mount::retargetCurrentLocked(int64_t nowUs) {
 
 Err Mount::checkReady() const {
   if (state_ == MountState::Parked || state_ == MountState::Parking) return Err::Parked;
+  return positionError();
+}
+
+Err Mount::positionError() const {
   for (int i = 0; i < 2; i++) {
     AxisStatus s = statusShared_[i].load();
     if (!s.encOk) return Err::NoEncoder;
+    if (!s.homed) return Err::NoLevel;
   }
   return Err::Ok;
 }
@@ -262,6 +275,7 @@ Err Mount::gotoEncoder(double tAz, double tAlt) {
   for (int i = 0; i < 2; i++) {
     AxisStatus s = statusShared_[i].load();
     if (!s.encOk) return Err::NoEncoder;
+    if (!s.homed) return Err::NoLevel;
     if (axisForcedFree(i)) return Err::DriveFree;
   }
   if (tAlt < cfg_.axis[1].limitMin || tAlt > cfg_.axis[1].limitMax) return Err::OutOfLimits;
@@ -323,6 +337,32 @@ void Mount::clearTarget() {
 
 void Mount::stop() {
   std::lock_guard<std::mutex> lk(mu_);
+  stopLocked();
+}
+
+void Mount::setAxisPosition(int axis, double angle) {
+  if (axis < 0 || axis > 1) return;
+  std::lock_guard<std::mutex> lk(mu_);
+  stopLocked();
+  presetShared_[axis].store(AxisPreset{angle, true});
+}
+
+void Mount::losePosition(int axis) {
+  if (axis < 0 || axis > 1) return;
+  std::lock_guard<std::mutex> lk(mu_);
+  losePositionLocked(axis);
+}
+
+// An axis without a sensor moved in a way its step count does not show.
+void Mount::losePositionLocked(int axis) {
+  if (cfg_.axis[axis].sensor) return;
+  stopLocked();
+  presetShared_[axis].store(AxisPreset{0, false});
+  pm_.aligned = false;
+  positionLost_ = true;
+}
+
+void Mount::stopLocked() {
   if (state_ != MountState::Parked) state_ = MountState::Idle;
   tracking_ = false;
   resumeTracking_ = false;
@@ -468,6 +508,7 @@ void Mount::setTrackRate(TrackRate r) {
 void Mount::setDriveFree(int axis, bool free) {
   std::lock_guard<std::mutex> lk(mu_);
   if (axis < 0 || axis > 1) return;
+  if (free && !userFree_[axis]) losePositionLocked(axis);
   userFree_[axis] = free;
   if (free && state_ == MountState::Tracking) resumeTracking_ = true;
   // Re-engaging: track from where the scope is now, not from where it was before the push.
@@ -484,6 +525,7 @@ void Mount::setDriveSwitch(int axis, bool engaged) {
   bool wasFree = switchFree_[axis];
   switchFree_[axis] = !engaged;
   if (!engaged && !wasFree) {
+    losePositionLocked(axis);
     if (state_ == MountState::Tracking) resumeTracking_ = true;
     if (state_ == MountState::Slewing || state_ == MountState::Parking) {
       state_ = MountState::Idle;
@@ -511,7 +553,7 @@ bool Mount::currentEncoder(double& tAz, double& tAlt) const {
   AxisStatus a = statusShared_[0].load(), b = statusShared_[1].load();
   tAz = a.est;
   tAlt = b.est;
-  return a.encOk && b.encOk;
+  return a.encOk && b.encOk && a.homed && b.homed;
 }
 
 Pointing Mount::pointingNow() const {
@@ -672,7 +714,7 @@ void Mount::plannerTick(int64_t nowUs) {
     if (!st[i].encOk) {
       if (!encBadSinceUs_[i]) encBadSinceUs_[i] = nowUs;
       if (nowUs - encBadSinceUs_[i] > 1000000)
-        addAlertLocked(code, std::string(kAxisWord[i]) + " encoder is not responding. Check its cable.", 2, nowUs);
+        addAlertLocked(code, std::string(kAxisWord[i]) + " angle sensor is not answering. Check its cable.", 2, nowUs);
     } else {
       encBadSinceUs_[i] = 0;
       clearAlertLocked(code);

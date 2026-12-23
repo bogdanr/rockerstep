@@ -94,6 +94,7 @@ json::Value toJson(const Settings& s, bool secrets) {
     o.set("microsteps", a.microsteps);
     o.set("ratio", a.ratio);
     o.set("motorReverse", a.motorReverse);
+    o.set("encoder", a.encoder);
     o.set("encReverse", a.encReverse);
     o.set("encZero", a.encZero);
     o.set("runMa", a.runMa);
@@ -236,6 +237,7 @@ bool applyJson(Settings& s, const json::Value& j, std::string& err) {
       }
       getNum(o, "ratio", a.ratio, 1.0, 5000.0);
       getBool(o, "motorReverse", a.motorReverse);
+      getBool(o, "encoder", a.encoder);
       getBool(o, "encReverse", a.encReverse);
       getNum(o, "encZero", a.encZero, -360, 360);
       getNum(o, "runMa", a.runMa, 50, 1700);

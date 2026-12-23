@@ -3,6 +3,7 @@
 // share one mutex.
 #pragma once
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <mutex>
 #include <string>
@@ -28,6 +29,7 @@ enum class Err : uint8_t {
   BadParam,
   NoTarget,
   NearSun,       // target too close to the Sun while the Sun is up
+  NoLevel,       // no altitude sensor, and the tube has not been set level since power-on
 };
 const char* errCode(Err e);
 const char* errText(Err e);
@@ -133,8 +135,16 @@ class Mount {
   void setDriveSwitch(int axis, bool engaged); // drive sensor input
   void drivesOn();                             // clear slip latches and user-free flags
 
-  // Current encoder angles (fused), for alignment captures.
+  // Current axis angles (fused, or counted from motor steps), for alignment captures. False when an
+  // angle is not known; positionError() says why.
   bool currentEncoder(double& tAz, double& tAlt) const;
+  Err positionError() const;
+  AxisStatus axisStatus(int axis) const { return statusShared_[axis & 1].load(); }
+  // Without a sensor: says where an axis stands now (rad), or that nobody knows. Stops the mount.
+  void setAxisPosition(int axis, double angle);
+  void losePosition(int axis);
+  // True once after the position of an axis without a sensor was lost: the alignment is void.
+  bool takePositionLost() { return positionLost_.exchange(false); }
   Pointing pointingNow() const;
   MountSnapshot snapshot() const;
   bool isSlewing() const;
@@ -155,6 +165,8 @@ class Mount {
   enum class GotoKind : uint8_t { None, Sky, Encoder };
 
   Err checkReady() const;
+  void stopLocked();
+  void losePositionLocked(int axis);
   void computeRefsLocked(int64_t nowUs, const astro::Frame* f, const AxisStatus st[2]);
   bool targetEncoderLocked(const SkyTarget& t, const astro::Frame& f, double& tAz, double& tAlt, double& altTrue) const;
   Pointing pointingLocked(double tAz, double tAlt, const astro::Frame& f) const;
@@ -217,6 +229,13 @@ class Mount {
   SeqLock<AxisStatus> statusShared_[2];
   SeqLock<AxisConfig> cfgShared_[2];
   uint32_t cfgVersionSeen_[2] = {0, 0};
+  struct AxisPreset {
+    double angle = 0;
+    bool known = false;
+  };
+  SeqLock<AxisPreset> presetShared_[2];
+  uint32_t presetVersionSeen_[2] = {0, 0};
+  std::atomic<bool> positionLost_{false};
   AxisController axes_[2];
 };
 

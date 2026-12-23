@@ -162,7 +162,7 @@ export function ControlPanel() {
       az: mt?.az, alt: mt?.alt, raJ: mt?.raJ, decJ: mt?.decJ,
       slip: mt?.axes?.some((a) => a.slip), free: mt?.axes?.some((a) => a.free), userFree: mt?.axes?.every((a) => a.userFree),
       slipAz: mt?.axes?.[0]?.slip, slipAlt: mt?.axes?.[1]?.slip, target: mt?.target?.name, dist: mt?.target?.dist,
-      rate: mt?.rate,
+      rate: mt?.rate, counting: mt?.axes?.some((a) => a.sensor === false),
     };
   });
   const drivesOn = () => call('mount.drives', { on: true });
@@ -194,7 +194,7 @@ export function ControlPanel() {
       ${m.userFree
         ? html`<${Action} onClick=${drivesOn}>Drives on</${Action}>`
         : html`<${Action} onClick=${() => call('mount.drives', { on: false })}
-            confirm=${{ title: 'Free the drives?', text: 'The motors let go so you can push the telescope by hand (push-to). The position stays known. Loosen the tension screws if you want it to move freely.', ok: 'Free them' }}>Free drives</${Action}>`}
+            confirm=${{ title: 'Free the drives?', text: m.counting ? 'The motors let go so you can push the telescope by hand. Without angle sensors the position is lost: set the tube level and align again afterwards.' : 'The motors let go so you can push the telescope by hand (push-to). The position stays known. Loosen the tension screws if you want it to move freely.', ok: 'Free them' }}>Free drives</${Action}>`}
     </div>
   </div>`;
 }

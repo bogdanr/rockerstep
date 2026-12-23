@@ -111,7 +111,7 @@ TEST("app: drivers are configured over the UART with the right currents") {
   auto cur = hw::tmc2209::computeCurrents(app::driverConfig(r.app.settings(), 0));
   CHECK(static_cast<int>((ihr >> 8) & 31) == cur.irun);
   CHECK(static_cast<int>(ihr & 31) == cur.ihold);
-  CHECK_NEAR(cur.runMa, 500, 30);
+  CHECK_NEAR(cur.runMa, 800, 40);
   CHECK(r.hal.motorsEnabled());
   // Spare drivers have no standstill current.
   CHECK((regs[0][hw::tmc2209::kIHOLD_IRUN] & 0x1F1F) == 0);
@@ -184,6 +184,7 @@ TEST("app: two-star alignment, GoTo, then sky calibration over RPC") {
       continue;
     }
     if (!waitTracking(r, 120)) std::printf("     %s: not tracking after 120 s\n", s.name);
+    r.run(3);        // let it settle
     pushOnto(r, s);  // the user centres it
     {
       json::Value dbg = json::Value::parse(r.app.stateJson());

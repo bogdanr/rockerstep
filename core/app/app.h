@@ -19,7 +19,7 @@
 
 namespace dob::app {
 
-constexpr const char* kFirmwareVersion = "0.1.0";
+constexpr const char* kFirmwareVersion = "0.1.1";
 constexpr size_t kUserValueMax = 16384;
 // User-data keys: 1-12 characters a-z, 0-9, '_' (NVS keys are limited to 15 characters).
 bool validUserKey(const std::string& k);
@@ -73,6 +73,7 @@ struct MotorTest {
   double expectedRad = 0;             // |commanded| axis motion
   int clientId = -1;
   bool stopRequested = false;
+  bool sensor = true;                 // false: no angle sensor, nothing was measured
   std::string stopReason;             // "", "stopped", "limit", "runaway", "encoder", "timeout"
 };
 

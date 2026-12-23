@@ -163,7 +163,7 @@ RpcResult App::rpc(const std::string& m, const json::Value& a, int clientId) {
   if (m == "align.capture") {
     if (!time_.valid()) return RpcResult::err("NO_TIME", motion::errText(motion::Err::NoTime));
     Capture c;
-    if (!alignment_.capture(utcNow(), c)) return RpcResult::err("NO_ENCODER", motion::errText(motion::Err::NoEncoder));
+    if (!alignment_.capture(utcNow(), c)) return motionResult(mount_.positionError());
     json::Value r = json::Value::object();
     r.set("id", c.id);
     r.set("t", static_cast<double>(c.unixUs / 1000));
@@ -263,6 +263,9 @@ RpcResult App::rpc(const std::string& m, const json::Value& a, int clientId) {
       applySettingsLocked();
       saveSettingsLocked();
     }
+    mount_.stop();
+    for (int i = 0; i < 2; i++) mount_.losePosition(i);  // where steps are counted: the scale may have changed
+    alignment_.clearSession();
     return RpcResult::okv(toJson(settings(), false));
   }
 
@@ -271,9 +274,12 @@ RpcResult App::rpc(const std::string& m, const json::Value& a, int clientId) {
     json::Value r = json::Value::array();
     for (int i = 0; i < 2; i++) {
       json::Value e = json::Value::object();
+      motion::AxisStatus as = mount_.axisStatus(i);
       e.set("ok", enc_[i].ok());
+      e.set("fitted", as.sensor);  // false: the angle is counted from motor steps
+      e.set("known", as.homed);
       e.set("raw", enc_[i].rawAngle() / kDeg);
-      e.set("angle", enc_[i].angle() / kDeg);
+      e.set("angle", (as.sensor ? enc_[i].angle() : as.est) / kDeg);
       e.set("crcErrors", static_cast<double>(enc_[i].crcErrors()));
       e.set("status", enc_[i].lastStatus());
       r.push(e);
@@ -284,9 +290,15 @@ RpcResult App::rpc(const std::string& m, const json::Value& a, int clientId) {
     // The axis is now at `angle` degrees (e.g. the tube is level: altitude 0).
     int axis = static_cast<int>(numArg(a, "axis", -1));
     if (axis < 0 || axis > 1) return RpcResult::err("BAD_PARAM", "axis 0 or 1");
-    if (!enc_[axis].ok()) return RpcResult::err("NO_ENCODER", motion::errText(motion::Err::NoEncoder));
     double angle = numArg(a, "angle", 0) * kDeg;
     Settings s = settings();
+    if (!s.axis[axis].encoder) {  // no sensor: count steps from here
+      if (motorTestActive_.load()) return RpcResult::err("BUSY", "A motor is still moving. Wait for it, or press Stop.");
+      mount_.setAxisPosition(axis, angle);
+      alignment_.clearSession();
+      return RpcResult::okv(toJson(s, false)["axes"]);
+    }
+    if (!enc_[axis].ok()) return RpcResult::err("NO_ENCODER", motion::errText(motion::Err::NoEncoder));
     double zero = hw::EncoderChannel::zeroFor(enc_[axis].rawAngle(), s.axis[axis].encReverse, angle);
     json::Value patch = json::Value::object();
     json::Value axes = json::Value::array();
@@ -341,7 +353,8 @@ RpcResult App::rpc(const std::string& m, const json::Value& a, int clientId) {
       r.set("altMax", range_.max[1] / kDeg);
       r.set("azSpan", (range_.max[0] - range_.min[0]) / kDeg);
     }
-    r.set("alt", enc_[1].ok() ? json::Value(enc_[1].angle() / kDeg) : json::Value());
+    const motion::AxisStatus as = mount_.axisStatus(1);
+    r.set("alt", as.encOk && as.homed ? json::Value(as.enc / kDeg) : json::Value());
     return RpcResult::okv(r);
   }
   if (m == "wizard.rangeApply") {
@@ -379,6 +392,7 @@ RpcResult App::rpc(const std::string& m, const json::Value& a, int clientId) {
     r.set("done", motorTest_.done);
     r.set("axis", motorTest_.axis);
     r.set("stopReason", motorTest_.stopReason);
+    r.set("sensor", motorTest_.sensor);
     if (motorTest_.done) {
       Settings s = settings();
       double encDeg = motorTest_.encDelta / kDeg;
@@ -387,6 +401,7 @@ RpcResult App::rpc(const std::string& m, const json::Value& a, int clientId) {
       double motorDeg = static_cast<double>(motorTest_.stepsDelta) / s.axis[motorTest_.axis].stepsPerDeg() *
                         (s.axis[motorTest_.axis].motorReverse ? -1 : 1);
       r.set("expected", motorDeg);
+      if (!motorTest_.sensor) return RpcResult::okv(r);  // only the user can tell how the axis moved
       bool moved = std::fabs(encDeg) > 0.05 * std::fabs(motorDeg) && std::fabs(encDeg) > 0.02;
       r.set("moved", moved);
       if (moved) {
@@ -401,7 +416,7 @@ RpcResult App::rpc(const std::string& m, const json::Value& a, int clientId) {
     std::string which = a["which"].asStr();
     if (which != "min" && which != "max") return RpcResult::err("BAD_PARAM", "which is min or max");
     double tAz, tAlt;
-    if (!mount_.currentEncoder(tAz, tAlt)) return RpcResult::err("NO_ENCODER", motion::errText(motion::Err::NoEncoder));
+    if (!mount_.currentEncoder(tAz, tAlt)) return motionResult(mount_.positionError());
     json::Value patch = json::Value::object();
     json::Value axes = json::Value::array();
     axes.push(json::Value::object());

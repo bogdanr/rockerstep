@@ -7,6 +7,7 @@ import { Action, PageTitle, Chips, askConfirm, SkyDot } from './kit.js';
 import { go, back } from './router.js';
 import { useSite, refreshAlign, eyepieceOf, loadCatalogs } from './data.js';
 import { Pad } from './control.js';
+import { LevelTube } from './wizard.js';
 import { identify, alignCoords, brightStarsUp } from '../lib/starid.js';
 import { makeFrame, frameAltAz } from '../lib/coords.js';
 import { sepAzAlt, wrap180 } from '../lib/vec.js';
@@ -42,7 +43,7 @@ function Summary() {
   let title, text;
   if (!aligned) {
     title = 'Not aligned yet';
-    text = 'The telescope knows its own angles, but not yet where the sky is. Aligning takes about two minutes, once per night.';
+    text = 'The telescope does not know yet where the sky is. Aligning takes about two minutes, once per night.';
   } else if (pts.length === 0) {
     title = 'Aligned from last time';
     text = 'Check it on a bright star: if the star is not centred, centre it and add it with “I know which star this is”.';
@@ -86,8 +87,10 @@ function PointList() {
 
 function Overview() {
   const { a, st, conn } = useAlignState();
+  // Without an altitude sensor the night starts with the level tube.
+  const alt = useStore((s) => ({ sensor: s.st?.mount?.axes?.[1]?.sensor !== false, known: s.st?.mount?.axes?.[1]?.known !== false }));
   const n = a?.list?.length || 0;
-  const disabled = conn !== 'open';
+  const disabled = conn !== 'open' || !alt.known;
   const same = async () => {
     try {
       await call('align.sameSpot');
@@ -100,6 +103,7 @@ function Overview() {
   return html`<div class="page">
     <${PageTitle} title="Align" />
     <${Summary} />
+    ${!alt.sensor && (!alt.known || n === 0) && html`<${LevelTube} sensor=${false} done=${alt.known} disabled=${conn !== 'open'} onDone=${refreshAlign} />`}
     <div class="choices">
       ${n < 2 && html`<${Choice} disabled=${disabled} onClick=${() => go(['align', 'two'])} title="Align on two bright stars"
         text="No names needed: centre any bright star, then a second one far from it." />`}
