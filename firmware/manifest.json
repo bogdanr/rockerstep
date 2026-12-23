@@ -1,0 +1,15 @@
+{
+  "name": "Rockerstep",
+  "version": "0.2.1",
+  "builds": [
+    {
+      "chipFamily": "ESP32",
+      "parts": [
+        { "path": "bootloader.bin?v=0.2.1", "offset": 4096 },
+        { "path": "partition-table.bin?v=0.2.1", "offset": 32768 },
+        { "path": "ota_data_initial.bin?v=0.2.1", "offset": 61440 },
+        { "path": "rockerstep.bin?v=0.2.1", "offset": 131072 }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+/* The strip above the demo. #app becomes the frame for the interface's fixed layers. */
+.demo-bar { position: fixed; top: 0; left: 0; right: 0; height: 40px; display: flex; align-items: center; gap: 12px; padding: 0 14px; font-size: 13px; color: var(--ink-3); background: var(--bg); border-bottom: 1px solid var(--rule-2); }
+.demo-bar span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.demo-bar button { border: 1px solid var(--rule-1); border-radius: 8px; background: var(--raise-2); color: var(--ink-1); padding: 4px 10px; cursor: pointer; }
+.demo-bar [hidden] { display: none; }
+#app { position: fixed; inset: 40px 0 0; transform: translate(0); }
+#app .app, #app .boot, #app .sheet-panel.full { height: 100%; }
+#app .sheet-panel.full { max-height: 100%; }

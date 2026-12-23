@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en" class="night">
+<head>
+<meta charset="utf-8">
+<style>html,body{background:#000;margin:0;color:#a00}html.dark .boot{color:#a3a3a3}.boot{display:grid;place-items:center;height:100vh;font:16px system-ui,sans-serif}</style>
+<script>try{var p=JSON.parse(localStorage.getItem('dob.prefs')||'{}');if(p.theme==='dark'||p.theme==='day'||location.hash.indexOf('#/setup')===0)document.documentElement.className='dark';document.documentElement.style.setProperty('--dim',p.dim||0.85)}catch(e){}</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:,">
+<title>Rockerstep demo</title>
+<link rel="stylesheet" href="app.ee1f2868524e.css">
+<link rel="stylesheet" href="demo.css">
+<script defer src="firmware.js"></script>
+<script defer src="telescope.js"></script>
+<script defer src="app.6270aff2076e.js"></script>
+</head>
+<body><div class="demo-bar"><span>Demo with a simulated telescope</span><button id="push" type="button" hidden>Push the tube there</button><a href="../#install" target="_top">Install</a></div><div id="app"><div class="boot">Telescope</div></div><noscript>This page needs JavaScript.</noscript></body>
+</html>

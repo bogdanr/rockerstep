@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Free software that points and drives a Dobsonian telescope with two motors. You choose the object on your phone. Install it from your browser.">
+<title>Rockerstep: GoTo for Dobsonian telescopes</title>
+<link rel="icon" href="logo.svg">
+<link rel="preload" href="fonts/jost.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
+<script type="module" src="sky.js"></script>
+<script type="module" src="install.js"></script>
+</head>
+<body>
+<a class="skip" href="#install">Skip to the installer</a>
+<header class="top">
+  <a class="brand" href="./"><img src="logo.svg" alt="" width="34" height="34">Rockerstep</a>
+  <nav aria-label="Page">
+    <a href="#try">Demo</a>
+    <a href="#install">Install</a>
+    <a href="https://github.com/bogdanr/rockerstep">GitHub</a>
+  </nav>
+</header>
+
+<main>
+<section class="hero">
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <div class="lead">
+    <h1>Tap a star and your telescope turns to it.</h1>
+    <p>Rockerstep is free software for a Dobsonian with two motors. It finds the object you choose on your phone and keeps it in the eyepiece as the sky turns.</p>
+    <p class="actions"><a class="btn primary" href="#install">Install</a><a class="btn" href="#try">Try the demo</a></p>
+  </div>
+  <div class="aim">
+    <p id="readout"><b></b><span></span></p>
+    <div id="picks" role="group" aria-label="Point the telescope at"></div>
+  </div>
+</section>
+
+<section id="try" class="split">
+  <div class="phone">
+    <a id="demo-start" href="demo/"><img src="tonight.webp" alt="Tonight's list on the phone: Saturn, M31, the Owl Cluster" width="400" height="860" loading="lazy"><span class="btn primary">Start the demo</span></a>
+  </div>
+  <div>
+    <h2>Try it here</h2>
+    <p>This is the software that runs on the telescope. Here it drives a simulated one, already aligned, under a clear sky.</p>
+    <dl class="tries">
+      <dt>Find an object</dt><dd>Choose one from tonight's list and press <b>Go to</b>. The telescope turns to it and follows it.</dd>
+      <dt>Push the tube by hand</dt><dd>Press <b>Guide me</b> and the screen shows which way to push. In the demo, a button at the top pushes for you.</dd>
+      <dt>Use the chart</dt><dd>Open <b>Chart</b> and tap a star or a galaxy. The screen is red to protect your night vision.</dd>
+      <dt>Use another app</dt><dd>The telescope also works with SkySafari, Stellarium, KStars and NINA.</dd>
+    </dl>
+    <p class="soft">On a phone, <a href="demo/">open the demo full screen</a>.</p>
+  </div>
+</section>
+
+<section id="need" class="split flip">
+  <div>
+    <h2>What you need</h2>
+    <p>Besides the telescope, you just need the board and two motors, and you make the drive that turns the telescope, because it has to fit your mount.</p>
+    <p>You do not have to work out the gear ratio. With angle sensors fitted, the telescope measures it when you set it up with the guided wizard.</p>
+    <p><a href="https://github.com/bogdanr/rockerstep/blob/main/docs/hardware.md">Parts and wiring</a></p>
+  </div>
+  <dl class="parts">
+    <dt>Board</dt><dd>FYSETC E4. It is made for 3D printers and has WiFi and the motor drivers on it.</dd>
+    <dt>Motors</dt><dd>Two NEMA 17 steppers, one for each axis.</dd>
+    <dt>Drive</dt><dd>A belt or a friction wheel on each axis. Ours is a single belt, about 44:1.</dd>
+    <dt>Power</dt><dd>12 to 24 V. I use a USB-C power bank with a 20 V trigger, but a power tool battery could also work.</dd>
+    <dt>Angle sensors</dt><dd>Two MT6835 boards, one on each axis. With them you can push the tube by hand and the telescope still knows where it points. You can add them later.</dd>
+    <dt>Optional</dt><dd>A mirror fan, a dew heater, temperature sensors, and an LED panel that shows which way to push.</dd>
+  </dl>
+</section>
+
+<section id="install">
+  <div class="intro">
+    <h2>Install or update</h2>
+    <p>You need a USB cable. An update keeps your settings.</p>
+  </div>
+  <div id="panel">
+    <aside>
+      <svg id="drawing" class="dob" viewBox="-64 -142 172 172" aria-hidden="true"></svg>
+      <ol id="steps"><li>Connect</li><li>Install</li><li>WiFi</li><li>Settings</li></ol>
+    </aside>
+    <div id="view"><noscript><p>The installer needs JavaScript.</p></noscript></div>
+  </div>
+  <p class="soft">This page installs version <span class="version">…</span>. A telescope on your WiFi can update without the cable: <a href="firmware/rockerstep.bin" download>download the file</a> and load it from the telescope's own page. What you type here goes to your board and nowhere else.</p>
+</section>
+</main>
+
+<footer>
+  <p>Rockerstep is free software under the GPL-3.0 licence. <a href="https://github.com/bogdanr/rockerstep">Source code</a>, <a href="https://github.com/bogdanr/rockerstep/blob/main/docs/first-flash.md">installation guide</a>, <a href="https://github.com/bogdanr/rockerstep/issues">report a problem</a>.</p>
+  <p>Stars from the HYG database (CC BY-SA 4.0), constellation lines from d3-celestial. The installer uses <a href="vendor/LICENSES.txt">esptool-js</a>.</p>
+</footer>
+</body>
+</html>
