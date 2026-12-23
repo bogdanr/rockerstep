@@ -194,6 +194,7 @@ function draw() {
   ctx.font = '400 13px "Hanken Grotesk", system-ui';
   for (const s of sky.named) {
     if (s === target || !usable(s) || (s.mag > 1.4 && s !== hover)) continue;
+    if (target && Math.abs(s.y - target.y) < 18 && Math.abs(s.x - target.x) < 190) continue; // room for the target's name
     ctx.fillStyle = s === hover ? '#ececec' : `rgba(163,163,163,${(0.85 * s.a).toFixed(2)})`;
     ctx.fillText(s.name, s.x + 9, s.y + 1);
   }
